@@ -65,11 +65,11 @@ almost nothing, so I measured it and wrote it again in Swift.
 
 | On an M3 Max with two displays | Lua | Swift |
 |---|---|---|
-| CPU with nobody at the Mac | about 3 % | 0.2 % |
+| CPU with nobody at the Mac | about 3 % | 0.6 % |
 | From a new window to the first move, mean of 6 | 713 ms | 383 ms |
 
-These are small samples from one Mac: 15 seconds of CPU, and six windows for each version. With no hands on the Mac a new window can
-wait up to 1.4 seconds.
+These are small samples from one Mac. I watched the CPU for 15 seconds with Lua and for two minutes with Swift, and opened six windows
+with each version. With no hands on the Mac a new window can wait up to 1.4 seconds.
 
 ## Make it yours
 
