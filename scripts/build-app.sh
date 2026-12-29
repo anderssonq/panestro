@@ -10,6 +10,13 @@ if [ -z "$identity" ]; then
 	identity=-
 fi
 
+# The version is the last git tag (vX.Y.Z), and the build number counts the commits. Without git or tags: 0.0.0.
+GIT_CEILING_DIRECTORIES=$(dirname "$(pwd -P)") # a copy without .git must not read the tags of a repo around it
+export GIT_CEILING_DIRECTORIES
+tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || echo v0.0.0)
+version=${tag#v}
+build=$(git rev-list --count HEAD 2>/dev/null || echo 0)
+
 swift build -c release --product Panestro
 app=build/Panestro.app
 rm -rf "$app"
@@ -17,7 +24,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Panestro" "$app/Contents/MacOS/"
 cp panel.html icons/auto.tiff icons/paused.tiff "$app/Contents/Resources/"
 cp icons/logo.icns "$app/Contents/Resources/"
-cat >"$app/Contents/Info.plist" <<'PLIST'
+cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -27,8 +34,8 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleIconFile</key><string>logo</string>
 	<key>CFBundleExecutable</key><string>Panestro</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.0.0</string>
-	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleShortVersionString</key><string>$version</string>
+	<key>CFBundleVersion</key><string>$build</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>
 </dict>
@@ -36,4 +43,4 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
 PLIST
 codesign --force --sign "$identity" "$app"
 codesign --verify --strict "$app"
-echo "$app"
+echo "$app $version ($build)"
