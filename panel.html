@@ -4,13 +4,24 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>Panestro: Window Organizer</title>
 <style>
-:root { color-scheme: dark; --bg:#000; --card:#0d0d0e; --text:#f2f2f3; --soft:#a1a1a6; --line:#262628; --track:#1c1c1e; --accent:#7cc0ff; --on:#00213d; --pane:#1d3f60; }
+/* The window is glass: macOS blurs what is behind it. The tint keeps the text readable over a white window. */
+:root { color-scheme: dark; --bg:rgb(0 0 0 / .62); --card:rgb(255 255 255 / .06); --text:#fff; --soft:#d0d0d6; --line:rgb(255 255 255 / .14); --field:rgb(255 255 255 / .5); --track:rgb(255 255 255 / .1); --accent:#7cc0ff; --on:#00213d; --pane:rgb(124 192 255 / .32); }
+/* Set from Lua: a webview does not match prefers-reduced-transparency. */
+:root.opaque { --bg:#000; }
 * { box-sizing:border-box; }
-body { margin:0; font:13px/1.45 -apple-system,sans-serif; background:var(--bg); color:var(--text); -webkit-user-select:none; cursor:default; }
-main { padding:20px 24px 28px; display:grid; gap:24px; }
+html, body { height:100%; }
+body { margin:0; display:flex; flex-direction:column; font:13px/1.45 -apple-system,sans-serif; color:var(--text); -webkit-user-select:none; cursor:default; }
+/* The title bar above has no tint, so the header fades into it. */
+header { display:flex; align-items:center; padding:8px 16px 12px; background:linear-gradient(transparent, var(--bg) 12px); border-bottom:1px solid var(--line); }
+header h1 { flex:1; margin:0; font-size:13px; font-weight:600; text-align:center; padding-right:60px; }
+.lights { display:flex; gap:8px; width:60px; }
+.lights button { width:14px; height:14px; padding:0; border:0; border-radius:50%; background:var(--c); color:rgb(0 0 0 / .65); display:grid; place-items:center; }
+.lights svg { width:8px; height:8px; stroke:currentColor; stroke-width:1.6; fill:none; opacity:0; }
+.lights:hover svg, .lights button:focus-visible svg { opacity:1; }
+main { flex:1; background:var(--bg); overflow-y:auto; align-content:start; padding:20px 24px 28px; display:grid; gap:24px; }
 h2 { font-size:15px; margin:0 0 10px; }
 p { margin:0; color:var(--soft); }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; box-shadow:inset 0 1px 0 rgb(255 255 255 / .08); }
 .row { display:flex; align-items:center; gap:14px; padding:10px 14px; min-height:48px; }
 .row + .row { border-top:1px solid var(--line); }
 .row > .label { flex:1; min-width:0; }
@@ -30,17 +41,27 @@ input[type=range] { width:170px; accent-color:var(--accent); }
 input[type=checkbox] { width:17px; height:17px; accent-color:var(--accent); margin:0; }
 output { width:52px; text-align:right; font-variant-numeric:tabular-nums; color:var(--soft); }
 .tools { display:flex; gap:10px; margin-bottom:10px; }
-.tools input { flex:1; font:inherit; padding:6px 10px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+.tools input { flex:1; font:inherit; padding:6px 10px; border-radius:7px; border:1px solid var(--field); background:var(--card); color:var(--text); }
+.tools input::placeholder { color:var(--soft); }
 .plain { font:inherit; padding:6px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); }
 select { font:inherit; }
 .app img, .app .none { width:28px; height:28px; border-radius:6px; flex:none; }
 .app .none { background:var(--track); }
 .app .label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.app.off .label, .app.off img { opacity:.55; }
+.app.off .label { color:var(--soft); }
+.app.off img { opacity:.55; }
 .app label { display:flex; align-items:center; gap:6px; }
 footer { display:flex; justify-content:space-between; align-items:center; gap:16px; }
 @media (prefers-reduced-motion: reduce) { .map i { transition:none; } }
 </style>
+<header>
+  <div class="lights">
+    <button type="button" id="close" aria-label="Close" style="--c:#ff5f57"><svg viewBox="0 0 8 8"><path d="M1 1l6 6M7 1L1 7"/></svg></button>
+    <button type="button" id="minimize" aria-label="Minimize" style="--c:#febc2e"><svg viewBox="0 0 8 8"><path d="M.5 4h7"/></svg></button>
+    <button type="button" id="zoom" aria-label="Zoom" style="--c:#28c840"><svg viewBox="0 0 8 8"><path d="M4 .5v7M.5 4h7"/></svg></button>
+  </div>
+  <h1>Panestro: Window Organizer</h1>
+</header>
 <main>
   <section>
     <h2>Displays</h2>
@@ -68,7 +89,8 @@ let timer;
 // Lua sends an empty table as [], and a key set on an array is lost on the way back.
 const map = value => Array.isArray(value) || !value ? {} : value;
 function flush() { if (timer) { clearTimeout(timer); timer = null; post({ action: "change", settings: saved }); } }
-function changed() { clearTimeout(timer); timer = setTimeout(flush, 120); }
+// A slider waits a little between posts, and sends the last one when it is released.
+function changed(wait = 0) { clearTimeout(timer); timer = setTimeout(flush, wait); if (!wait) flush(); }
 
 function segmented(label, options, value, pick) {
   const box = el("div", { className: "seg" });
@@ -88,7 +110,8 @@ function slider(title, hint, value, min, max, step, show, set) {
   const out = el("output", { textContent: show(value) });
   const input = el("input", { type: "range", min, max, step });
   input.value = value; input.setAttribute("aria-label", title);
-  input.oninput = () => { out.textContent = show(+input.value); set(+input.value); changed(); };
+  input.oninput = () => { out.textContent = show(+input.value); set(+input.value); changed(120); };
+  input.onchange = flush;
   return row(title, hint, input, out);
 }
 function check(title, hint, value, set) {
@@ -166,6 +189,7 @@ function drawApps() {
   $("apps").replaceChildren(...(list.length ? list.map(appRow) : [row("No app matches. Try “Choose another app…”.")]));
 }
 function load(state) {
+  document.documentElement.classList.toggle("opaque", state.now.reduceTransparency);
   saved = map(state.saved); now = state.now; now.ignore = map(now.ignore);
   for (const key of ["animation", "screens", "apps"]) saved[key] = map(saved[key]);
   for (const id in saved.apps) saved.apps[id] = map(saved.apps[id]);
@@ -184,6 +208,7 @@ $("reset").onclick = e => {
   if (!armed) { e.target.textContent = "Sure? Click again"; armed = setTimeout(() => { armed = null; e.target.textContent = "Reset all"; }, 3000); return; }
   clearTimeout(armed); armed = null; e.target.textContent = "Reset all"; clearTimeout(timer); timer = null; post({ action: "reset" });
 };
+for (const action of ["close", "minimize", "zoom"]) $(action).onclick = () => { flush(); post({ action }); };
 addEventListener("keydown", e => { if (e.key === "Escape" && e.target.id !== "search") { flush(); post({ action: "close" }); } });
 post({ action: "ready" });
 </script>

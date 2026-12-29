@@ -12,6 +12,7 @@ local SAVED = "WindowGrid.settings" -- key in the preferences of Hammerspoon; th
 local config = settings.resolve(base, hs.settings.get(SAVED))
 
 local BUSY_LIMIT = 40 -- seconds; longer than the longest move
+local GLOW_LIMIT = 15 -- seconds; a window that waited longer for its glow is not new any more
 local MAX_FAILS = 3 -- attempts to move a window before it stays where it is
 local EMPTY_SPACE_WINDOWS = 3 -- helper windows that macOS keeps in a space with no apps
 
@@ -26,7 +27,7 @@ local placed = {} -- space id -> signature of the windows of its last grid
 local generation = {} -- space id -> counter: a newer grid cancels the checks of the older one
 local areas = {} -- space id -> part of the screen that the grid may use
 local unreachable = {} -- window id -> true: its app refuses the accessibility API
-local fresh = {} -- window id -> true: new, and its glow is still to come
+local fresh = {} -- window id -> time when it appeared: its glow is still to come
 local lastRaw
 
 local function specFor(bundle, frame)
@@ -132,7 +133,7 @@ local function managedOn(screen, space)
 		if here[win:id()] then
 			wins[#wins + 1] = win
 			here[win:id()] = nil
-			fresh[win:id()] = order[space] ~= nil or nil -- the first look at a space is not news
+			fresh[win:id()] = order[space] and hs.timer.secondsSinceEpoch() -- the first look at a space is not news
 		end
 	end
 	local ids, byId = {}, {}
@@ -205,9 +206,11 @@ local function place(screen, space, wins)
 	end
 	local seconds = animator.run(wins, rects, config.animation)
 	mover.after(seconds + 0.05, function()
-		if undisturbed() then
+		if generation[space] == current and not busy then -- if not, the next grid does it
+			local seen = undisturbed()
 			for i, win in ipairs(wins) do
-				if fresh[win:id()] and config.animation.halo then
+				local age = hs.timer.secondsSinceEpoch() - (fresh[win:id()] or 0)
+				if seen and age < GLOW_LIMIT and config.animation.halo then
 					animator.glow(rects[i])
 				end
 				fresh[win:id()] = nil
@@ -257,18 +260,19 @@ local function isEmpty(space)
 	return #own <= EMPTY_SPACE_WINDOWS
 end
 
--- First other space of the screen with room for `spec`: one already seen, or an empty one.
-local function spaceWithRoom(screen, current, spec)
+-- First other space of the screen with room for the window `new`: one already seen, or an empty one.
+local function spaceWithRoom(screen, current, new)
 	for _, space in ipairs(hs.spaces.spacesForScreen(screen) or {}) do
 		if space ~= current and hs.spaces.spaceType(space) == "user" then
 			if order[space] then
-				local list = {}
-				for _, id in ipairs(order[space]) do
-					if specs[id] and isIn(id, space) then
-						list[#list + 1] = specs[id]
-					end
-				end
-				list[#list + 1] = spec
+				local ids = hs.fnutils.ifilter(order[space], function(id)
+					return specs[id] ~= nil and isIn(id, space)
+				end)
+				ids[#ids + 1] = new
+				sortByRank(ids) -- the order that the grid will have there
+				local list = hs.fnutils.imap(ids, function(id)
+					return specs[id]
+				end)
 				local _, over =
 					layout.fit(areaOf(screen, space), list, config.gap, config.maxWindows, optionsFor(screen))
 				if #over == 0 then
@@ -334,7 +338,7 @@ local function overflow(screen, space, win)
 			mover.show(screen, space, back)
 		end)
 	end
-	local target = spaceWithRoom(screen, space, spec)
+	local target = spaceWithRoom(screen, space, id)
 	if target then
 		return go(target)
 	end
@@ -487,7 +491,8 @@ local host = {
 			now[key] = config[key]
 		end
 		now.animation, now.ignore = config.animation, config.ignore
-		now.reduceMotion = hs.screen.accessibilitySettings().ReduceMotion
+		local access = hs.screen.accessibilitySettings()
+		now.reduceMotion, now.reduceTransparency = access.ReduceMotion, access.ReduceTransparency
 		return {
 			saved = settings.sanitize(hs.settings.get(SAVED), base),
 			now = now,

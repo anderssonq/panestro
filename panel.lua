@@ -1,9 +1,11 @@
 -- Owns: the settings window (panel.html) and the messages with it. Does not: decide the grid or save.
+local motion = require("motion")
 local settings = require("settings")
 local M = {}
 
 local view, controller
 local picker -- timer, referenced so that Lua does not collect it
+local unzoomed -- frame before the zoom, to go back to it
 local icons = {} -- bundle id -> data URL, or false when the app has no icon
 local picked = {} -- bundle id -> true: added by hand with "Choose another app"
 
@@ -77,6 +79,22 @@ function M.close()
 	end
 end
 
+-- Fills the screen, or goes back to the size it had. After a move or a resize by hand it fills again.
+local function zoom()
+	local win = view:hswindow()
+	if not win then
+		return
+	end
+	local now, full = hs.geometry.rect(view:frame()), win:screen():frame()
+	if unzoomed and motion.near(now, full, 2) then
+		view:frame(unzoomed)
+		unzoomed = nil
+	else
+		unzoomed = now
+		view:frame(full)
+	end
+end
+
 function M.refresh(previews)
 	send("preview", previews)
 end
@@ -99,7 +117,7 @@ function M.open(host)
 
 	controller = hs.webview.usercontent.new("grid"):setCallback(function(message)
 		local body = message.body
-		if type(body) ~= "table" then
+		if type(body) ~= "table" or not view then
 			return
 		elseif body.action == "ready" then
 			sendAll(host)
@@ -114,6 +132,10 @@ function M.open(host)
 			end)
 		elseif body.action == "close" then
 			M.close()
+		elseif body.action == "minimize" and view:hswindow() then
+			view:hswindow():minimize()
+		elseif body.action == "zoom" then
+			zoom()
 		end
 	end)
 
@@ -121,13 +143,16 @@ function M.open(host)
 	local w, h = math.min(860, screen.w - 40), math.min(760, screen.h - 40)
 	local rect = { x = screen.x + (screen.w - w) / 2, y = screen.y + (screen.h - h) / 2, w = w, h = h }
 	view = hs.webview.new(rect, { developerExtrasEnabled = false }, controller)
-	view:windowTitle("Panestro: Window Organizer")
-	-- macOS 27 leaves the title bar of a webview with no background, so the page goes under it.
-	view:windowStyle({ "titled", "closable", "miniaturizable", "resizable", "fullSizeContentView" })
+	view:windowTitle("")
+	-- HUD is the only style of Hammerspoon with glass behind the page. macOS draws no buttons in it
+	-- except a small close one, so the page has its own. The empty title bar is there to drag.
+	view:windowStyle({ "titled", "miniaturizable", "resizable", "utility", "HUD" })
+	view:transparent(true)
 	view:allowTextEntry(true)
-	view:darkMode(true) -- the page is always black, so its title must be light
+	view:darkMode(true) -- dark glass, also when macOS is in light mode
 	view:deleteOnClose(true)
 	local this = view
+	unzoomed = nil
 	view:windowCallback(function(action)
 		if action == "closing" and view == this then
 			view = nil
