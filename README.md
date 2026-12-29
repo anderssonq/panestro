@@ -1,3 +1,5 @@
+<p align="center"><img src="icons/logo.svg" width="160" alt="Logo of Panestro: a window with a mohawk, taped glasses and sleepy eyes" /></p>
+
 <h1 align="center">Panestro</h1>
 
 <p align="center"><b>Window Organizer</b></p>
@@ -5,33 +7,33 @@
 <p align="center"><i>Open a window. The rest make room.</i></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-tested_on_27-7CC0FF?labelColor=0D3D6E&logo=apple&logoColor=white" alt="Tested on macOS 27" />
-  <a href="https://www.hammerspoon.org"><img src="https://img.shields.io/badge/runs_on-Hammerspoon-7CC0FF?labelColor=0D3D6E" alt="Runs on Hammerspoon" /></a>
-  <img src="https://img.shields.io/badge/Lua-5.4-7CC0FF?labelColor=0D3D6E&logo=lua&logoColor=white" alt="Written in Lua" />
+  <img src="https://img.shields.io/badge/macOS-tested_on_27-FF2E88?labelColor=0B0B0D&logo=apple&logoColor=white" alt="Tested on macOS 27" />
+  <img src="https://img.shields.io/badge/Swift-6-FF2E88?labelColor=0B0B0D&logo=swift&logoColor=white" alt="Written in Swift 6" />
+  <img src="https://img.shields.io/badge/dependencies-none-FF2E88?labelColor=0B0B0D" alt="No dependencies" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FF2E88?labelColor=0B0B0D" alt="MIT license" /></a>
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="960" alt="Panestro: a browser fills the screen, then a terminal, a chat, notes and an editor open one by one and the grid changes each time; a sixth window does not fit and goes to the next space" />
+  <a href="docs/film.mp4"><img src="docs/demo.gif" width="960" alt="A terminal says: whoami, a lazy developer. Five windows open in a mess, Panestro starts, and they slide into a grid. A sixth window goes to the next space. The windows crash into one, which grows a mohawk and gets sleepy behind its glasses" /></a>
 </p>
 
-<p align="center"><sub>A drawing, not a recording. The sizes are real: <code>docs/film.py</code> takes them from <code>layout.lua</code>.</sub></p>
+<p align="center"><sub>A drawing, not a recording, with invented windows. The grids are real: <code>docs/film.py</code> takes them from <code>layout.lua</code>.</sub></p>
 
 Panestro arranges the windows of your Mac by itself. It looks at how many windows each screen shows, picks the rows and the columns,
 and gives each app a size that is easy to read. When a window does not fit, it goes to another space.
 
 ## Why I built it
 
-I wanted my windows in rows and columns, by how many there are on the screen, with no work from me. macOS can put a window on one
-side, but it does not make a new grid when the next one opens.
+I am lazy. I wanted the windows of my workspace in order, and I did not want to move them myself. So I made an app that does it alone.
 
-Equal parts were not enough. A browser needs more room than a chat, and what matters is that each app is comfortable to read. So
-every app has its own size here, and what does not fit gets a space of its own.
+macOS can put a window on one side, but it does not make a new grid when the next one opens. Equal parts were not enough either: a
+browser needs more room than a chat. So every app has its own size here, and what does not fit gets a space of its own.
 
 ## From a new window to a new grid
 
 | Step | What happens |
 |---|---|
-| **1. Notice** | It checks the screen every 0.4 seconds, and waits until the change is stable. |
+| **1. Notice** | It checks the screen four times per second, and waits 0.15 seconds until the change is stable. After 3 seconds with no hands on the Mac it looks less often, to save energy. |
 | **2. Choose** | It leaves out dialogs, full screen windows, ignored apps and the windows you let float. |
 | **3. Compare** | It tries every way to split the windows in rows, or in columns if you ask for them, and scores each one by how close every app is to its ideal size. |
 | **4. Place** | The windows slide to the best grid. An app that refuses to shrink teaches it its real minimum size. |
@@ -56,6 +58,19 @@ The same actions are in the menu bar. The icon is a window with a grid, and it g
 - **It waits for you.** A window goes to another space only when you have not touched the keyboard or the mouse for one second.
 - **It follows you.** If the window that moves is the one in use, the screen goes with it. If not, you stay where you were.
 
+## Why it is a Mac app now
+
+The first version was a script for [Hammerspoon](https://www.hammerspoon.org). It worked, but a program that is on all day must cost
+almost nothing, so I measured it and wrote it again in Swift.
+
+| On an M3 Max with two displays | Lua | Swift |
+|---|---|---|
+| CPU with nobody at the Mac | about 3 % | 0.2 % |
+| From a new window to the first move, mean of 6 | 713 ms | 383 ms |
+
+These are small samples from one Mac: 15 seconds of CPU, and six windows for each version. With no hands on the Mac a new window can
+wait up to 1.4 seconds.
+
 ## Make it yours
 
 Open the settings with `⌃⌥⌘S`, or from the menu bar. Changes apply at once, and a small map of each display shows the result.
@@ -68,10 +83,11 @@ Open the settings with `⌃⌥⌘S`, or from the menu bar. Changes apply at once
 | **Ignore**, for each app | Its windows are never moved or resized |
 | **Motion** | *None*, *Smooth*, *Spring* or *Wave*, the duration, and the glow. With Reduce Motion on in macOS, windows do not slide |
 
-The defaults are in [`config.lua`](config.lua), and what you change in the settings wins over them. There, each app has an exact size:
+The defaults are in [`Defaults.swift`](Sources/PanestroCore/Defaults.swift), and what you change in the settings wins over them.
+There, each app has an exact size:
 
-```lua
-{ minW = 800, minH = 480, idealW = 1200, idealH = 900, weight = 1.5 }
+```swift
+SizeSpec(minW: 800, minH: 480, idealW: 1200, idealH: 900, weight: 1.5)
 ```
 
 | Field | What it does |
@@ -80,65 +96,81 @@ The defaults are in [`config.lua`](config.lua), and what you change in the setti
 | `idealW` `idealH` | From this size on, more room does not help |
 | `weight` | The part of the free room that it gets |
 
-The spaces for each screen (10) are also there. After an edit, choose "Reload configuration" in the menu.
+The limit of spaces for each screen (10) is also there. After an edit, build the app again.
 
 ## Install
 
-You need macOS and [Homebrew](https://brew.sh).
+There is no download yet: you build it. You need macOS 15 or later and Xcode with Swift 6.2 or later.
 
 ```sh
-brew install --cask hammerspoon
-git clone https://github.com/anderssonq/panestro.git ~/.hammerspoon   # the folder must not exist
-open -a Hammerspoon
+git clone https://github.com/anderssonq/panestro.git
+cd panestro
+scripts/build-app.sh      # makes build/Panestro.app
+open build/Panestro.app
 ```
 
-Then turn on Hammerspoon in System Settings → Privacy & Security → Accessibility. Keep the shortcuts `⌃←` and `⌃→` of Mission Control
+Then turn on Panestro in System Settings → Privacy & Security → Accessibility. Keep the shortcuts `⌃←` and `⌃→` of Mission Control
 on: it uses them to change space.
 
-It does not start at login. To change that, run `hs -c 'hs.autoLaunch(true)'`.
+The script signs with your "Apple Development" certificate. Without one it signs ad hoc, and macOS asks for the permission again after
+each build. It does not start at login; you can add it in System Settings → General → Login Items.
+
+<details>
+<summary>If you used the Hammerspoon version</summary>
+
+Pause it or close Hammerspoon first: two of them would fight for the same windows. On its first start the app copies the settings that
+you had there, and does not change them. The Lua files are still in this repo.
+
+</details>
 
 ## What it runs and stores
 
 - **It moves your mouse** for about 3 seconds when a window changes space. macOS 27 ignores the direct way, so it holds the title bar
-  and presses `⌃→`, like a person. Pause and reload let go of the button.
+  and presses `⌃→`, like a person. Pause and quit let go of the button.
 - **It opens Mission Control** for a moment when it needs a new space.
 - **It reads names, sizes and positions of windows**, never what is inside them.
-- **It sends nothing.** The script has no network calls. Hammerspoon has its own updates and settings.
-- **It stores your settings**, in the preferences of Hammerspoon on this Mac. The order of the windows and the learned sizes stay in
-  memory, until the next reload.
+- **It sends nothing.** There is no network code, and it does not update itself.
+- **It uses private functions of macOS** to know which space each window is in. Apple does not document them.
+- **It stores your settings** in the preferences of `com.andersoftware.panestro`. The order of the windows and the learned sizes stay in
+  memory, until you quit.
 
 ## What it is not
 
-- **Not a window manager for every app.** Some apps, such as Claude, refuse the accessibility API. It cannot move their windows, so it
+- **Not a window manager for every app.** Some apps can refuse the accessibility API; Claude did at times. It cannot move their windows, so it
   leaves their place free. If one covers more than three quarters of the screen, the others go over it.
 - **Not a cleaner.** It creates spaces and does not remove the empty ones.
-- **Not safe from macOS updates.** Moving windows between spaces depends on how Mission Control works today.
-- **Not tested before macOS 27**, or with more than two screens.
+- **Not safe from macOS updates.** Moving windows between spaces depends on private functions and on how Mission Control works today.
+- **Not for the App Store.** The private functions and the control of other apps do not fit its rules.
+- **Not tested before macOS 27**, on an Intel Mac, or with more than two screens.
 
 ## Work on it
 
 | Path | What |
 |---|---|
-| `init.lua` | The conductor: watches, decides, menu and keys |
-| `layout.lua` | The math of the grid. It calls nothing from Hammerspoon, so it runs in any Lua |
-| `spacemover.lua` | Carries windows between spaces, and creates spaces |
-| `animator.lua`, `motion.lua` | Slide the windows and draw the glow; the curves, in plain Lua |
-| `panel.lua`, `panel.html` | The settings window |
-| `settings.lua` | Joins the defaults with what you changed, in plain Lua |
-| `config.lua` | The defaults |
-| `icons/` | The menu bar icon, its SVG source and the proposals it was chosen from |
-| `docs/` | The pictures of this page and what draws them |
+| `Sources/PanestroCore/` | The math of the grid and the animation, the defaults and the settings. No windows here, so tests cover it |
+| `Sources/Panestro/GridController.swift` | The conductor: watches and decides |
+| `Sources/Panestro/SpaceMover.swift` | Carries windows between spaces, and creates spaces |
+| `Sources/Panestro/Animator.swift`, `Overlay.swift` | Slide the windows; draw the glow and the messages |
+| `Sources/Panestro/SettingsPanel.swift`, `panel.html` | The settings window |
+| `Sources/Panestro/System/` | What it asks macOS: windows, Accessibility and spaces |
+| `Tests/` | The tests. 900 grids must match the answers of the Lua version |
+| `*.lua` | The first version, for Hammerspoon |
+| `icons/`, `docs/` | The logo and the menu bar icon; the pictures of this page and what draws them |
 
 ```sh
-stylua --check *.lua docs/*.lua
-nvim -l layout_test.lua   # ends with "layout ok"
-nvim -l settings_test.lua # ends with "settings ok"
-python3 docs/film.py      # makes the pictures of this page again (needs Pillow and ffmpeg)
+swift test                # the math and the settings
+scripts/build-app.sh      # builds and signs the app
+scripts/make-icon.sh      # makes the app icon from icons/logo.svg (needs librsvg)
+python3 docs/film.py      # makes the pictures of this page again (needs Neovim, Pillow, ffmpeg and librsvg)
 ```
 
 ## Thanks
 
-- **[Hammerspoon](https://www.hammerspoon.org)**, for opening macOS to a few files of Lua.
+- **[Hammerspoon](https://www.hammerspoon.org)**, where Panestro was born, for opening macOS to a few files of Lua.
 - **[Amethyst](https://github.com/ianyh/Amethyst)**, whose notes on spaces in macOS 15 said early what would not work.
+
+## License
+
+[MIT](LICENSE).
 
 Panestro is a personal project. It has no affiliation with Apple or Hammerspoon.
