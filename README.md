@@ -31,9 +31,9 @@ every app has its own size here, and what does not fit gets a space of its own.
 |---|---|
 | **1. Notice** | It checks the screen every 0.4 seconds, and waits until the change is stable. |
 | **2. Choose** | It leaves out dialogs, full screen windows, ignored apps and the windows you let float. |
-| **3. Compare** | It tries every way to split the windows in rows, and scores each one by how close every app is to its ideal size. |
-| **4. Place** | It applies the best grid. An app that refuses to shrink teaches it its real minimum size. |
-| **5. Move out** | A window that does not fit goes to a space with room, to an empty one, or to a new one. |
+| **3. Compare** | It tries every way to split the windows in rows, or in columns if you ask for them, and scores each one by how close every app is to its ideal size. |
+| **4. Place** | The windows slide to the best grid. An app that refuses to shrink teaches it its real minimum size. |
+| **5. Move out** | A window that does not fit goes to a space with room, to an empty one, or to a new one. The edge of the screen lights up on the side where it went, with the icon of the app. |
 
 ![Six grids on a wide screen: one window, two columns, three columns, two rows of two, two over three, and a sixth window alone in the next space](docs/grids.png)
 
@@ -45,6 +45,7 @@ On a vertical screen the same rules give rows where a wide one gets columns.
 |---|---|
 | `⌃⌥⌘P` | Pause, and go on |
 | `⌃⌥⌘G` | Arrange now |
+| `⌃⌥⌘S` | Open the settings |
 | `⌃⌥⌘F` | Let this window float, or put it back in the grid |
 
 The same actions are in the menu bar. The icon is a window with a grid, and it gets a pause badge when it is paused.
@@ -55,7 +56,17 @@ The same actions are in the menu bar. The icon is a window with a grid, and it g
 
 ## Make it yours
 
-Everything is in [`config.lua`](config.lua). Each app has a size:
+Open the settings with `⌃⌥⌘S`, or from the menu bar. Changes apply at once, and a small map of each display shows the result.
+
+| Setting | What it does |
+|---|---|
+| **Layout**, for each display | *Automatic* finds the best rows. *Columns* uses columns up to your maximum. *Main* gives most of the screen to one window |
+| **Priority**, for each app | *High* gets a full-height column of its own, for as many windows as fit. *Low* is the first to leave when there is no room |
+| **Size**, for each app | *Compact*, *Medium* or *Wide* |
+| **Ignore**, for each app | Its windows are never moved or resized |
+| **Motion** | *None*, *Smooth*, *Spring* or *Wave*, the duration, and the glow. With Reduce Motion on in macOS, windows do not slide |
+
+The defaults are in [`config.lua`](config.lua), and what you change in the settings wins over them. There, each app has an exact size:
 
 ```lua
 { minW = 800, minH = 480, idealW = 1200, idealH = 900, weight = 1.5 }
@@ -67,8 +78,7 @@ Everything is in [`config.lua`](config.lua). Each app has a size:
 | `idealW` `idealH` | From this size on, more room does not help |
 | `weight` | The part of the free room that it gets |
 
-You can also change the gap, the ignored apps, the windows for each space (6) and the spaces for each screen (10). Then choose
-"Recargar configuración" in the menu, which is in Spanish.
+The spaces for each screen (10) are also there. After an edit, choose "Reload configuration" in the menu.
 
 ## Install
 
@@ -92,7 +102,8 @@ It does not start at login. To change that, run `hs -c 'hs.autoLaunch(true)'`.
 - **It opens Mission Control** for a moment when it needs a new space.
 - **It reads names, sizes and positions of windows**, never what is inside them.
 - **It sends nothing.** The script has no network calls. Hammerspoon has its own updates and settings.
-- **It stores nothing.** The order of the windows and the learned sizes stay in memory, until the next reload.
+- **It stores your settings**, in the preferences of Hammerspoon on this Mac. The order of the windows and the learned sizes stay in
+  memory, until the next reload.
 
 ## What it is not
 
@@ -109,13 +120,17 @@ It does not start at login. To change that, run `hs -c 'hs.autoLaunch(true)'`.
 | `init.lua` | The conductor: watches, decides, menu and keys |
 | `layout.lua` | The math of the grid. It calls nothing from Hammerspoon, so it runs in any Lua |
 | `spacemover.lua` | Carries windows between spaces, and creates spaces |
-| `config.lua` | Your sizes |
+| `animator.lua`, `motion.lua` | Slide the windows and draw the glow; the curves, in plain Lua |
+| `panel.lua`, `panel.html` | The settings window |
+| `settings.lua` | Joins the defaults with what you changed, in plain Lua |
+| `config.lua` | The defaults |
 | `icons/` | The menu bar icon, its SVG source and the proposals it was chosen from |
 | `docs/` | The pictures of this page and what draws them |
 
 ```sh
 stylua --check *.lua docs/*.lua
 nvim -l layout_test.lua   # ends with "layout ok"
+nvim -l settings_test.lua # ends with "settings ok"
 python3 docs/film.py      # makes the pictures of this page again (needs Pillow and ffmpeg)
 ```
 

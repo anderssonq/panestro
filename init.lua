@@ -1,8 +1,15 @@
--- Automatic window grid. Settings: config.lua. Layout math: layout.lua. Spaces: spacemover.lua.
+-- Automatic window grid. Defaults: config.lua. Saved settings: settings.lua, edited in panel.lua.
+-- Layout math: layout.lua. Spaces: spacemover.lua. Movement: animator.lua.
 require("hs.ipc")
-local config = require("config")
+local base = require("config")
+local settings = require("settings")
 local layout = require("layout")
 local mover = require("spacemover")
+local animator = require("animator")
+local panel = require("panel")
+
+local SAVED = "WindowGrid.settings" -- key in the preferences of Hammerspoon
+local config = settings.resolve(base, hs.settings.get(SAVED))
 
 local BUSY_LIMIT = 40 -- seconds; longer than the longest move
 local MAX_FAILS = 3 -- attempts to move a window before it stays where it is
@@ -19,18 +26,38 @@ local placed = {} -- space id -> signature of the windows of its last grid
 local generation = {} -- space id -> counter: a newer grid cancels the checks of the older one
 local areas = {} -- space id -> part of the screen that the grid may use
 local unreachable = {} -- window id -> true: its app refuses the accessibility API
+local fresh = {} -- window id -> true: new, and its glow is still to come
 local lastRaw
 
-local function specFor(win, frame)
-	local bundle = win:application():bundleID() or ""
-	local base, real = config.apps[bundle] or config.default, learned[bundle] or { w = 0, h = 0 }
+local function specFor(bundle, frame)
+	local size, real = config.apps[bundle] or config.default, learned[bundle] or { w = 0, h = 0 }
+	local rank = settings.rank(config, bundle)
 	return {
-		minW = math.min(math.max(base.minW, real.w), frame.w - 2 * config.gap),
-		minH = math.min(math.max(base.minH, real.h), frame.h - 2 * config.gap),
-		idealW = base.idealW,
-		idealH = base.idealH,
-		weight = base.weight,
+		minW = math.min(math.max(size.minW, real.w), frame.w - 2 * config.gap),
+		minH = math.min(math.max(size.minH, real.h), frame.h - 2 * config.gap),
+		idealW = size.idealW,
+		idealH = size.idealH,
+		weight = size.weight,
+		alone = rank == settings.HIGH, -- a column of its own
+		rank = rank,
+		bundle = bundle,
+		frame = frame, -- of the screen, to make the spec again when the settings change
 	}
+end
+
+-- High priority first; the same priority keeps its order.
+local function sortByRank(ids)
+	local position = {}
+	for i, id in ipairs(ids) do
+		position[id] = i
+	end
+	table.sort(ids, function(a, b)
+		local ra, rb = specs[a].rank, specs[b].rank
+		if ra ~= rb then
+			return ra > rb
+		end
+		return position[a] < position[b]
+	end)
 end
 
 local function isManaged(win)
@@ -81,7 +108,12 @@ local function areaOf(screen, space)
 	return areas[space] or screen:frame()
 end
 
--- Managed windows of the space that `screen` shows: known ones in their order, then new ones.
+local function optionsFor(screen)
+	return settings.layoutOptions(config, screen:getUUID())
+end
+
+-- Managed windows of the space that `screen` shows: high priority first, then known ones in their
+-- order, then new ones. The last ones are the first to leave when there is no room.
 local function managedOn(screen, space)
 	updateArea(screen, space)
 	local here, wins = {}, {}
@@ -100,15 +132,19 @@ local function managedOn(screen, space)
 		if here[win:id()] then
 			wins[#wins + 1] = win
 			here[win:id()] = nil
+			fresh[win:id()] = order[space] ~= nil or nil -- the first look at a space is not news
 		end
 	end
-	local ids = {}
+	local ids, byId = {}, {}
 	for i, win in ipairs(wins) do
-		ids[i] = win:id()
-		specs[ids[i]] = specFor(win, screen:frame())
+		ids[i], byId[win:id()] = win:id(), win
+		specs[ids[i]] = specFor(win:application():bundleID() or "", screen:frame())
 	end
+	sortByRank(ids)
 	order[space] = ids
-	return wins
+	return hs.fnutils.imap(ids, function(id)
+		return byId[id]
+	end)
 end
 
 local function specsOf(wins)
@@ -119,13 +155,12 @@ local function specsOf(wins)
 	return out
 end
 
--- Applies the grid. When minimums do not fit (nowhere to overflow), shrinks them until they do.
-local function place(screen, space, wins)
-	generation[space] = (generation[space] or 0) + 1
-	local current = generation[space]
-	local list, rects = specsOf(wins), nil
-	for scale = 10, 0, -1 do
-		local scaled = {}
+-- Rectangles for `list`. When minimums do not fit (nowhere to overflow), shrinks them until they do:
+-- first a little, to keep the main window and the priority columns, then as much as it takes.
+local function rectsFor(screen, space, list)
+	local function try(scale, strict)
+		local scaled, options = {}, optionsFor(screen)
+		options.strict = strict
 		for i, s in ipairs(list) do
 			scaled[i] = {
 				minW = s.minW * scale / 10,
@@ -133,17 +168,33 @@ local function place(screen, space, wins)
 				idealW = s.idealW,
 				idealH = s.idealH,
 				weight = s.weight,
+				alone = s.alone,
 			}
 		end
-		rects = layout.arrange(areaOf(screen, space), scaled, config.gap)
+		return layout.arrange(areaOf(screen, space), scaled, config.gap, options)
+	end
+	for scale = 10, 7, -1 do
+		local rects = try(scale, true)
 		if rects then
-			break
+			return rects
 		end
 	end
-	local function apply()
-		for i, win in ipairs(wins) do
-			win:setFrame(rects[i], 0)
+	for scale = 10, 0, -1 do
+		local rects = try(scale, false)
+		if rects then
+			return rects
 		end
+	end
+	return {}
+end
+
+-- Applies the grid, and lights up the new windows.
+local function place(screen, space, wins)
+	generation[space] = (generation[space] or 0) + 1
+	local current = generation[space]
+	local rects = rectsFor(screen, space, specsOf(wins))
+	if #rects ~= #wins then
+		return
 	end
 	local function undisturbed()
 		return not busy
@@ -152,12 +203,23 @@ local function place(screen, space, wins)
 			and generation[space] == current
 			and hs.spaces.activeSpaceOnScreen(screen) == space
 	end
-	apply()
-	mover.after(0.4, function()
+	local seconds = animator.run(wins, rects, config.animation)
+	mover.after(seconds + 0.05, function()
+		if undisturbed() then
+			for i, win in ipairs(wins) do
+				if fresh[win:id()] and config.animation.halo then
+					animator.glow(rects[i])
+				end
+				fresh[win:id()] = nil
+			end
+		end
+	end)
+	mover.after(seconds + 0.4, function()
 		if not undisturbed() then
 			return
 		end
-		apply() -- twice, so that a slow app is not taken for one that refuses to shrink
+		-- twice, so that a slow app is not taken for one that refuses to shrink
+		animator.run(wins, rects, { style = "none" })
 		mover.after(0.4, function() -- learn the minimum size of apps that did refuse
 			if not undisturbed() then
 				return
@@ -207,7 +269,9 @@ local function spaceWithRoom(screen, current, spec)
 					end
 				end
 				list[#list + 1] = spec
-				if #list <= config.maxWindows and layout.arrange(areaOf(screen, space), list, config.gap) then
+				local _, over =
+					layout.fit(areaOf(screen, space), list, config.gap, config.maxWindows, optionsFor(screen))
+				if #over == 0 then
 					return space
 				end
 			elseif isEmpty(space) then
@@ -227,6 +291,7 @@ local function overflow(screen, space, win)
 	busy, busySince = true, hs.timer.secondsSinceEpoch()
 	local focused, front = hs.window.focusedWindow(), hs.application.frontmostApplication()
 	local id, spec = win:id(), specs[win:id()]
+	local side -- edge of the screen through which the window left
 	placed[space] = nil
 	local function fail(why, count)
 		fails[id] = (fails[id] or 0) + (count or 1)
@@ -237,6 +302,9 @@ local function overflow(screen, space, win)
 			focused:focus()
 		elseif not focused and front then
 			front:activate() -- its window is out of reach, see refusesAccess
+		end
+		if side and config.animation.halo and hs.spaces.activeSpaceOnScreen(screen) == space then
+			animator.edgeGlow(screen:frame(), side, hs.image.imageFromAppBundle(spec.bundle))
 		end
 		finish()
 	end
@@ -250,10 +318,13 @@ local function overflow(screen, space, win)
 				end)
 				order[target] = order[target] or {}
 				table.insert(order[target], id)
-				specs[id], placed[target], fails[id] = spec, nil, nil
+				specs[id], placed[target], fails[id], fresh[id] = spec, nil, nil, nil
 				if focused == win then
 					return finish()
 				end
+				local spaces = hs.spaces.spacesForScreen(screen) or {}
+				local from, to = hs.fnutils.indexOf(spaces, space), hs.fnutils.indexOf(spaces, target)
+				side = from and to and (to > from and "right" or "left")
 			else
 				fail("could not be carried to space " .. target)
 			end
@@ -285,7 +356,8 @@ local function firstOverflow(screen, space, wins)
 	if not config.overflow then
 		return nil
 	end
-	local _, over = layout.fit(areaOf(screen, space), specsOf(wins), config.gap, config.maxWindows)
+	local area, options = areaOf(screen, space), optionsFor(screen)
+	local _, over = layout.fit(area, specsOf(wins), config.gap, config.maxWindows, options)
 	for _, i in ipairs(over) do
 		if (fails[wins[i]:id()] or 0) < MAX_FAILS then
 			return wins[i]
@@ -293,8 +365,9 @@ local function firstOverflow(screen, space, wins)
 	end
 end
 
+-- With the settings open no window leaves: the user is trying things.
 local function userIsIdle()
-	return hs.host.idleTime() >= config.idleSeconds and not next(hs.mouse.getButtons())
+	return not panel.isOpen() and hs.host.idleTime() >= config.idleSeconds and not next(hs.mouse.getButtons())
 end
 
 local function tile(screen, force)
@@ -339,7 +412,7 @@ end
 
 -- Forgets closed windows.
 local function prune()
-	for _, map in ipairs({ specs, floating, fails, unreachable }) do
+	for _, map in ipairs({ specs, floating, fails, unreachable, fresh }) do
 		for id in pairs(map) do
 			if #(hs.spaces.windowSpaces(id) or {}) == 0 then
 				map[id] = nil
@@ -370,6 +443,84 @@ local function rawSignature()
 	return table.concat(parts, " ")
 end
 
+-- What the panel draws for each screen: the grid that its visible space gets.
+local function previews()
+	local out = {}
+	for _, screen in ipairs(hs.screen.allScreens()) do
+		local space, frame = hs.spaces.activeSpaceOnScreen(screen), screen:frame()
+		local list, rects = {}, {}
+		for _, id in ipairs(order[space] or {}) do
+			if specs[id] and not config.ignore[specs[id].bundle] then
+				list[#list + 1] = specs[id]
+			end
+		end
+		for i, r in ipairs(rectsFor(screen, space, list)) do
+			rects[i] = { x = r.x - frame.x, y = r.y - frame.y, w = r.w, h = r.h, app = list[i].bundle }
+		end
+		out[#out + 1] = {
+			id = screen:getUUID(),
+			name = screen:name(),
+			w = frame.w,
+			h = frame.h,
+			layout = optionsFor(screen).mode,
+			rects = rects,
+		}
+	end
+	return out
+end
+
+local function refreshPanel()
+	if panel.isOpen() then
+		panel.refresh(previews())
+	end
+end
+
+local host = {
+	state = function()
+		local known, now = {}, {}
+		for _, map in ipairs({ config.apps, config.ignore, config.priority }) do
+			for bundle in pairs(map) do
+				known[bundle] = true
+			end
+		end
+		for _, key in ipairs(settings.PLAIN) do
+			now[key] = config[key]
+		end
+		now.animation, now.ignore = config.animation, config.ignore
+		now.reduceMotion = hs.screen.accessibilitySettings().ReduceMotion
+		return {
+			saved = settings.sanitize(hs.settings.get(SAVED), base),
+			now = now,
+			known = known,
+			previews = previews(),
+		}
+	end,
+	-- raw: everything that the panel changed, or nil to go back to config.lua.
+	change = function(raw)
+		if raw then
+			hs.settings.set(SAVED, settings.sanitize(raw, base))
+		else
+			hs.settings.clear(SAVED)
+		end
+		config = settings.resolve(base, raw)
+		placed, fails, waiting, lastRaw = {}, {}, {}, nil -- the next tick makes the grids again
+		for id, spec in pairs(specs) do
+			specs[id] = specFor(spec.bundle, spec.frame)
+		end
+		for space, ids in pairs(order) do
+			order[space] = hs.fnutils.ifilter(ids, function(id)
+				return specs[id] ~= nil
+			end)
+			sortByRank(order[space])
+		end
+		refreshPanel()
+	end,
+}
+
+local function openPanel()
+	panel.open(host)
+end
+
 local candidate
 local function tick()
 	if busy and hs.timer.secondsSinceEpoch() - busySince > BUSY_LIMIT then
@@ -377,7 +528,7 @@ local function tick()
 		mover.cancel()
 		finish()
 	end
-	if paused or busy or next(hs.mouse.getButtons()) then
+	if paused or busy or animator.active() or next(hs.mouse.getButtons()) then
 		return
 	end
 	for _, screen in ipairs(hs.screen.allScreens()) do
@@ -396,11 +547,12 @@ local function tick()
 	lastRaw = raw
 	prune()
 	tileAll(false)
+	refreshPanel()
 end
 
 local menu = hs.menubar.new()
 local function stateName()
-	return paused and "En pausa" or "Automático"
+	return paused and "Paused" or "Automatic"
 end
 
 local function loadIcon(name)
@@ -415,15 +567,16 @@ local function refreshMenu()
 	else
 		menu:setTitle(paused and "▦ ⏸" or "▦")
 	end
-	menu:setTooltip("Organizador de ventanas: " .. stateName())
+	menu:setTooltip("Window Grid: " .. stateName())
 end
 
 local function setPaused(value)
 	paused = value
 	mover.cancel()
+	animator.finish()
 	finish()
 	refreshMenu()
-	hs.alert.show(paused and "Ventanas: en pausa" or "Ventanas: automático")
+	hs.alert.show(paused and "Window Grid: paused" or "Window Grid: automatic")
 end
 
 local function tileNow()
@@ -440,25 +593,26 @@ local function toggleFloat()
 		return
 	end
 	floating[win:id()] = not floating[win:id()] or nil
-	hs.alert.show(floating[win:id()] and "Ventana libre" or "Ventana en la cuadrícula")
+	hs.alert.show(floating[win:id()] and "Window floats" or "Window in the grid")
 	lastRaw = nil
 end
 
 menu:setMenu(function()
 	return {
-		{ title = "Organizador de ventanas", disabled = true },
+		{ title = "Window Grid", disabled = true },
 		{ title = stateName(), disabled = true },
 		{ title = "-" },
 		{
-			title = paused and "Reanudar" or "Pausar",
+			title = paused and "Resume" or "Pause",
 			fn = function()
 				setPaused(not paused)
 			end,
 		},
-		{ title = "Organizar ahora", fn = tileNow },
-		{ title = "Soltar o fijar esta ventana", fn = toggleFloat },
+		{ title = "Arrange now", fn = tileNow },
+		{ title = "Float or tile this window", fn = toggleFloat },
 		{ title = "-" },
-		{ title = "Recargar configuración", fn = hs.reload },
+		{ title = "Settings…", fn = openPanel },
+		{ title = "Reload configuration", fn = hs.reload },
 	}
 end)
 refreshMenu()
@@ -469,6 +623,7 @@ hs.hotkey.bind(mods, "P", function()
 end)
 hs.hotkey.bind(mods, "G", tileNow)
 hs.hotkey.bind(mods, "F", toggleFloat)
+hs.hotkey.bind(mods, "S", openPanel)
 
 -- Global on purpose: a local timer would be collected and stop.
 WindowGrid = {
@@ -486,7 +641,13 @@ WindowGrid = {
 		return { paused = paused, busy = busy, order = order, learned = learned, fails = fails, waiting = waiting }
 	end,
 	setPaused = setPaused,
+	openPanel = openPanel,
+	change = host.change,
 	menu = menu,
 }
 
-hs.shutdownCallback = mover.cancel -- also runs before a reload: never leave the mouse pressed
+-- Also runs before a reload: never leave the mouse pressed or a window in the middle of its way.
+hs.shutdownCallback = function()
+	mover.cancel()
+	animator.finish()
+end
