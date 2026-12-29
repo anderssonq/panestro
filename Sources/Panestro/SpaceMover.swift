@@ -109,6 +109,8 @@ final class SpaceMover {
             Self.pressArrow(right: to > from)
             try await pause(Self.step)
         }
+        // macOS can take longer than the animation to report the new space, and callers ask for it at once.
+        for _ in 0..<20 where Spaces.display(screen.uuid)?.active != target { try await pause(0.05) }
     }
 
     private func release(at point: CGPoint) {
