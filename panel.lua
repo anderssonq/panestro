@@ -125,6 +125,7 @@ function M.open(host)
 	-- macOS 27 leaves the title bar of a webview with no background, so the page goes under it.
 	view:windowStyle({ "titled", "closable", "miniaturizable", "resizable", "fullSizeContentView" })
 	view:allowTextEntry(true)
+	view:darkMode(true) -- the page is always black, so its title must be light
 	view:deleteOnClose(true)
 	local this = view
 	view:windowCallback(function(action)
