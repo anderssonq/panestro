@@ -129,7 +129,7 @@ you had there, and does not change them. The Lua files are still in this repo.
   and presses `⌃→`, like a person. Pause and quit let go of the button.
 - **It opens Mission Control** for a moment when it needs a new space.
 - **It reads names, sizes and positions of windows**, never what is inside them.
-- **It sends nothing.** There is no network code, and it does not update itself.
+- **It sends nothing.** There is no network code, and it does not update itself. The two links in About open in your browser.
 - **It uses private functions of macOS** to know which space each window is in. Apple does not document them.
 - **It stores your settings** in the preferences of `com.andersoftware.panestro`. The order of the windows and the learned sizes stay in
   memory, until you quit.
@@ -152,6 +152,7 @@ you had there, and does not change them. The Lua files are still in this repo.
 | `Sources/Panestro/SpaceMover.swift` | Carries windows between spaces, and creates spaces |
 | `Sources/Panestro/Animator.swift`, `Overlay.swift` | Slide the windows; draw the glow and the messages |
 | `Sources/Panestro/SettingsPanel.swift`, `panel.html` | The settings window |
+| `Sources/Panestro/AboutPanel.swift`, `Palette.swift` | The About window; the colors of the logo |
 | `Sources/Panestro/System/` | What it asks macOS: windows, Accessibility and spaces |
 | `Tests/` | The tests. 900 grids must match the answers of the Lua version |
 | `*.lua` | The first version, for Hammerspoon |

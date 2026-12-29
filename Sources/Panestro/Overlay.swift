@@ -69,7 +69,7 @@ enum Overlay {
 
     /// The pink of the logo.
     private static func pink(_ alpha: Double) -> CGColor {
-        CGColor(srgbRed: 1, green: 46 / 255, blue: 136 / 255, alpha: alpha)
+        NSColor.logoPink.withAlphaComponent(alpha).cgColor
     }
 
     /// `area` has y down, as the windows of the grid.

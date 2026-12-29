@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let controller: GridController
     private let panel: SettingsPanel
+    private let about = AboutPanel()
     private var isTrusted = false
     private var activity: NSObjectProtocol?
     private var signals: [DispatchSourceSignal] = []
@@ -82,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func arrangeNow() { controller.arrangeNow() }
     @objc private func openPanel() { panel.open() }
+    @objc private func openAbout() { about.open() }
 
     @objc private func toggleFloat() {
         guard let floats = controller.toggleFloat() else { return }
@@ -124,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Float or tile this window", #selector(toggleFloat), key: "f")
         menu.addItem(.separator())
         add("Settings…", #selector(openPanel), key: "s")
+        add("About Panestro", #selector(openAbout))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Panestro", action: #selector(NSApplication.terminate), keyEquivalent: "")
     }

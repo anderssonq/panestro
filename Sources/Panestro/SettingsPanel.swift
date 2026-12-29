@@ -87,6 +87,7 @@ final class SettingsPanel: NSObject {
             ] as [String: Any],
             "previews": controller.previews(),
             "apps": apps(config),
+            "logo": AppInfo.iconURL(of: Config.ownBundle) ?? "",
         ])
     }
 
