@@ -6,7 +6,7 @@
 <style>
 /* The window is glass: macOS blurs what is behind it. The tint keeps the text readable over a white window. */
 :root { color-scheme: dark; --bg:rgb(0 0 0 / .62); --card:rgb(255 255 255 / .06); --text:#fff; --soft:#d0d0d6; --line:rgb(255 255 255 / .14); --field:rgb(255 255 255 / .5); --track:rgb(255 255 255 / .1); --accent:#7cc0ff; --on:#00213d; --pane:rgb(124 192 255 / .32); }
-/* Set from Lua: a webview does not match prefers-reduced-transparency. */
+/* Set by the app: a webview does not match prefers-reduced-transparency. */
 :root.opaque { --bg:#000; }
 * { box-sizing:border-box; }
 html, body { height:100%; }
@@ -86,7 +86,7 @@ const post = message => webkit.messageHandlers.grid.postMessage(message);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 let saved, now, apps = [], previews = [];
 let timer;
-// Lua sends an empty table as [], and a key set on an array is lost on the way back.
+// The Lua version sends an empty table as [], and a key set on an array is lost on the way back.
 const map = value => Array.isArray(value) || !value ? {} : value;
 function flush() { if (timer) { clearTimeout(timer); timer = null; post({ action: "change", settings: saved }); } }
 // A slider waits a little between posts, and sends the last one when it is released.
