@@ -86,11 +86,8 @@ final class AboutPanel: NSObject {
     }
 
     private func button(_ title: String, _ action: Selector, _ url: URL) -> NSButton {
-        let button = NSButton(title: title, target: self, action: action)
+        let button = PinkButton(title: title, target: self, action: action)
         button.isBordered = false // macOS darkens the color of a bezel, and the text gets hard to read
-        button.wantsLayer = true
-        button.layer?.backgroundColor = NSColor.logoPink.cgColor
-        button.layer?.cornerRadius = 8
         button.widthAnchor.constraint(equalToConstant: 104).isActive = true
         button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         button.attributedTitle = NSAttributedString(string: title, attributes: [
@@ -106,4 +103,13 @@ final class AboutPanel: NSObject {
 
 private final class EscapableWindow: NSWindow {
     override func cancelOperation(_ sender: Any?) { close() }
+}
+
+/// Pink, and yellow while it is pressed, like the sliders of the settings.
+private final class PinkButton: NSButton {
+    override func draw(_ dirtyRect: NSRect) {
+        (isHighlighted ? NSColor.logoYellow : .logoPink).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        super.draw(dirtyRect)
+    }
 }
