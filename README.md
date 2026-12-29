@@ -1,4 +1,6 @@
-<h1 align="center">Window Grid</h1>
+<h1 align="center">Panestro</h1>
+
+<p align="center"><b>Window Organizer</b></p>
 
 <p align="center"><i>Open a window. The rest make room.</i></p>
 
@@ -9,12 +11,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="960" alt="Window Grid: a browser fills the screen, then a terminal, a chat, notes and an editor open one by one and the grid changes each time; a sixth window does not fit and goes to the next space" />
+  <img src="docs/demo.gif" width="960" alt="Panestro: a browser fills the screen, then a terminal, a chat, notes and an editor open one by one and the grid changes each time; a sixth window does not fit and goes to the next space" />
 </p>
 
 <p align="center"><sub>A drawing, not a recording. The sizes are real: <code>docs/film.py</code> takes them from <code>layout.lua</code>.</sub></p>
 
-Window Grid arranges the windows of your Mac by itself. It looks at how many windows each screen shows, picks the rows and the columns,
+Panestro arranges the windows of your Mac by itself. It looks at how many windows each screen shows, picks the rows and the columns,
 and gives each app a size that is easy to read. When a window does not fit, it goes to another space.
 
 ## Why I built it
@@ -86,7 +88,7 @@ You need macOS and [Homebrew](https://brew.sh).
 
 ```sh
 brew install --cask hammerspoon
-git clone https://github.com/anderssonq/window-grid.git ~/.hammerspoon   # the folder must not exist
+git clone https://github.com/anderssonq/panestro.git ~/.hammerspoon   # the folder must not exist
 open -a Hammerspoon
 ```
 
@@ -139,4 +141,4 @@ python3 docs/film.py      # makes the pictures of this page again (needs Pillow 
 - **[Hammerspoon](https://www.hammerspoon.org)**, for opening macOS to a few files of Lua.
 - **[Amethyst](https://github.com/ianyh/Amethyst)**, whose notes on spaces in macOS 15 said early what would not work.
 
-Window Grid is a personal project. It has no affiliation with Apple or Hammerspoon.
+Panestro is a personal project. It has no affiliation with Apple or Hammerspoon.

@@ -20,7 +20,7 @@ local function after(seconds, fn)
 		pending[t] = nil
 		local ok, err = xpcall(fn, debug.traceback)
 		if not ok then
-			print("window grid: " .. err)
+			print("panestro: " .. err)
 			M.cancel()
 			M.onError()
 		end

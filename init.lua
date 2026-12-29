@@ -1,4 +1,4 @@
--- Automatic window grid. Defaults: config.lua. Saved settings: settings.lua, edited in panel.lua.
+-- Panestro: automatic window grid. Defaults: config.lua. Saved settings: settings.lua, edited in panel.lua.
 -- Layout math: layout.lua. Spaces: spacemover.lua. Movement: animator.lua.
 require("hs.ipc")
 local base = require("config")
@@ -8,7 +8,7 @@ local mover = require("spacemover")
 local animator = require("animator")
 local panel = require("panel")
 
-local SAVED = "WindowGrid.settings" -- key in the preferences of Hammerspoon
+local SAVED = "WindowGrid.settings" -- key in the preferences of Hammerspoon; the old name, to keep what is saved
 local config = settings.resolve(base, hs.settings.get(SAVED))
 
 local BUSY_LIMIT = 40 -- seconds; longer than the longest move
@@ -524,7 +524,7 @@ end
 local candidate
 local function tick()
 	if busy and hs.timer.secondsSinceEpoch() - busySince > BUSY_LIMIT then
-		print("window grid: a move did not finish, starting again")
+		print("panestro: a move did not finish, starting again")
 		mover.cancel()
 		finish()
 	end
@@ -567,7 +567,7 @@ local function refreshMenu()
 	else
 		menu:setTitle(paused and "▦ ⏸" or "▦")
 	end
-	menu:setTooltip("Window Grid: " .. stateName())
+	menu:setTooltip("Panestro: " .. stateName())
 end
 
 local function setPaused(value)
@@ -576,7 +576,7 @@ local function setPaused(value)
 	animator.finish()
 	finish()
 	refreshMenu()
-	hs.alert.show(paused and "Window Grid: paused" or "Window Grid: automatic")
+	hs.alert.show(paused and "Panestro: paused" or "Panestro: automatic")
 end
 
 local function tileNow()
@@ -599,7 +599,7 @@ end
 
 menu:setMenu(function()
 	return {
-		{ title = "Window Grid", disabled = true },
+		{ title = "Panestro: Window Organizer", disabled = true },
 		{ title = stateName(), disabled = true },
 		{ title = "-" },
 		{
@@ -630,7 +630,7 @@ WindowGrid = {
 	timer = hs.timer.doEvery(0.4, function()
 		local ok, err = xpcall(tick, debug.traceback)
 		if not ok then
-			print("window grid: " .. err)
+			print("panestro: " .. err)
 			if busy then
 				mover.cancel()
 				finish()

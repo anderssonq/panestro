@@ -121,7 +121,7 @@ function M.open(host)
 	local w, h = math.min(860, screen.w - 40), math.min(760, screen.h - 40)
 	local rect = { x = screen.x + (screen.w - w) / 2, y = screen.y + (screen.h - h) / 2, w = w, h = h }
 	view = hs.webview.new(rect, { developerExtrasEnabled = false }, controller)
-	view:windowTitle("Window Grid")
+	view:windowTitle("Panestro: Window Organizer")
 	-- macOS 27 leaves the title bar of a webview with no background, so the page goes under it.
 	view:windowStyle({ "titled", "closable", "miniaturizable", "resizable", "fullSizeContentView" })
 	view:allowTextEntry(true)
