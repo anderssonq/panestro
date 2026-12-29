@@ -165,6 +165,10 @@ scripts/make-icon.sh      # makes the app icon from icons/logo.svg (needs librsv
 python3 docs/film.py      # makes the pictures of this page again (needs Neovim, Pillow, ffmpeg and librsvg)
 ```
 
+Changes reach `main` by pull request. The version is the git tag (`vX.Y.Z`, [SemVer](https://semver.org)): the build script reads it, and
+About shows it. A copy without the tags, such as a ZIP, shows 0.0.0. Each version has its notes in
+[Releases](https://github.com/anderssonq/panestro/releases).
+
 ## Thanks
 
 - **[Hammerspoon](https://www.hammerspoon.org)**, where Panestro was born, for opening macOS to a few files of Lua.
