@@ -1,6 +1,6 @@
 -- Writes the answers of the Lua version, which the Swift version must repeat.
 -- Run from the root of the repo: nvim -l Tests/PanestroCoreTests/Fixtures/golden.lua
-package.path = "./?.lua;" .. package.path
+package.path = "./legacy/hammerspoon/?.lua;" .. package.path
 local L, A = require("layout"), require("motion")
 math.randomseed(20261229)
 local pick = function(list)
