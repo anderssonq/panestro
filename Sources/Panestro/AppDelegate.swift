@@ -4,18 +4,25 @@ import PanestroCore
 
 /// The menu bar icon, the shortcuts and the start and the end of the app.
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private static let noSpaces = "Panestro does not work with this version of macOS"
+
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let controller: GridController
     private let panel: SettingsPanel
+    private let jump: JumpPanel
     private let about = AboutPanel()
+    private var jumpKeys: Shortcut
     private var isTrusted = false
     private var activity: NSObjectProtocol?
     private var signals: [DispatchSourceSignal] = []
 
     override init() {
         let settings = SettingsStore.load()
-        controller = GridController(settings.resolve())
+        let config = settings.resolve()
+        controller = GridController(config)
+        jumpKeys = config.jump
         panel = SettingsPanel(controller, settings)
+        jump = JumpPanel(controller)
         super.init()
     }
 
@@ -29,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching the windows"
         )
-        controller.isPanelOpen = { [panel] in panel.isOpen }
+        controller.isPanelOpen = { [panel, jump] in panel.isOpen || jump.isInUse }
         controller.onRefresh = { [panel] in panel.refresh() }
         let menu = NSMenu()
         menu.delegate = self
@@ -41,7 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Hotkeys.add(kVK_ANSI_G) { self.controller.arrangeNow() }
         Hotkeys.add(kVK_ANSI_F) { self.toggleFloat() }
         Hotkeys.add(kVK_ANSI_S) { self.panel.open() }
-        guard Spaces.isAvailable else { return Overlay.say("Panestro does not work with this version of macOS") }
+        useJumpKeys(jumpKeys)
+        panel.onShortcut = { [weak self] in self?.useJumpKeys($0) }
+        guard Spaces.isAvailable else { return Overlay.say(Self.noSpaces) }
         AXWindow.limitWaits(seconds: 1)
         Task { await startWhenTrusted() }
     }
@@ -82,6 +91,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func arrangeNow() { controller.arrangeNow() }
+
+    private func useJumpKeys(_ keys: Shortcut) {
+        jumpKeys = keys
+        if !Hotkeys.set(keys, { self.openJump() }) {
+            Overlay.say("Panestro cannot use \(keys.text). Choose other keys in the settings")
+        }
+    }
+
+    @objc private func openJump() {
+        guard Spaces.isAvailable else { return Overlay.say(Self.noSpaces) }
+        guard AXIsProcessTrusted() else { return Overlay.say("Panestro needs the Accessibility permission") }
+        jump.toggle()
+    }
+
     @objc private func openPanel() { panel.open() }
     @objc private func openAbout() { about.open() }
 
@@ -111,9 +134,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.removeAllItems()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector? = nil, key: String = "") {
+        func add(
+            _ title: String, _ action: Selector? = nil, key: String = "",
+            with modifiers: NSEvent.ModifierFlags = [.control, .option, .command]
+        ) {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            entry.keyEquivalentModifierMask = [.control, .option, .command]
+            entry.keyEquivalentModifierMask = modifiers
             entry.target = self
             entry.isEnabled = action != nil
             menu.addItem(entry)
@@ -125,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Arrange now", #selector(arrangeNow), key: "g")
         add("Float or tile this window", #selector(toggleFloat), key: "f")
         menu.addItem(.separator())
+        add("Go to…", #selector(openJump), key: jumpKeys.menuKey, with: jumpKeys.modifiers.flags)
         add("Settings…", #selector(openPanel), key: "s")
         add("About Panestro", #selector(openAbout))
         menu.addItem(.separator())
@@ -144,4 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         main.addItem(item)
         return main
     }
+}
+
+private extension Shortcut {
+    var menuKey: String { name.count == 1 ? name.lowercased() : " " } // the only long name is that of the space bar
 }
