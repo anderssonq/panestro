@@ -3,6 +3,13 @@ import AppKit
 @_silgen_name("_AXUIElementGetWindow")
 nonisolated private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
 
+/// Makes the element number `n` of an app; nil if a macOS update removed the function.
+nonisolated private let elementFromToken: (@convention(c) @Sendable (CFData) -> Unmanaged<AXUIElement>?)? = {
+    let everywhere = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+    guard let function = dlsym(everywhere, "_AXUIElementCreateWithRemoteToken") else { return nil }
+    return unsafeBitCast(function, to: (@convention(c) @Sendable (CFData) -> Unmanaged<AXUIElement>?).self)
+}()
+
 /// Shortcuts to read and write attributes. AXUIElement can be used from any thread.
 nonisolated extension AXUIElement {
     func value(_ name: String) -> CFTypeRef? {
@@ -88,6 +95,38 @@ struct AXWindow {
         case .cannotComplete: return .late
         default: return .refused
         }
+    }
+
+    /// Titles of the windows `ids` of an app, also in spaces that are not visible: an app lists only the ones in
+    /// view, so this tries its element numbers one by one. Some are never found. It blocks for a moment.
+    nonisolated static func titles(of pid: pid_t, _ ids: Set<CGWindowID>) -> [CGWindowID: String] {
+        let end = ProcessInfo.processInfo.systemUptime + 0.3
+        var out: [CGWindowID: String] = [:], list: CFTypeRef?
+        func read(_ element: AXUIElement) {
+            var id: CGWindowID = 0
+            guard _AXUIElementGetWindow(element, &id) == .success, ids.contains(id), out[id] == nil else { return }
+            out[id] = element.string(kAXTitleAttribute)
+        }
+        let answer = AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &list
+        )
+        guard answer != .cannotComplete else { return [:] } // it hangs
+        (list as? [AXUIElement] ?? []).forEach(read)
+        guard let elementFromToken else { return out }
+        var number: UInt64 = 0
+        while out.count < ids.count, ProcessInfo.processInfo.systemUptime < end {
+            var token = Data()
+            withUnsafeBytes(of: pid) { token.append(contentsOf: $0) }
+            withUnsafeBytes(of: Int32(0)) { token.append(contentsOf: $0) }
+            withUnsafeBytes(of: Int32(0x636F_636F)) { token.append(contentsOf: $0) } // "coco"
+            withUnsafeBytes(of: number) { token.append(contentsOf: $0) }
+            number += 1
+            guard let element = elementFromToken(token as CFData)?.takeRetainedValue(),
+                  element.string(kAXRoleAttribute) == kAXWindowRole // a button also knows its window
+            else { continue }
+            read(element)
+        }
+        return out
     }
 
     static func focused() -> AXWindow? {

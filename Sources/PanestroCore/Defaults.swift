@@ -61,6 +61,7 @@ public struct Config: Equatable, Sendable {
     public var maxSpaces = 10 // per screen; no new space is created above this
     public var overflow = true // false: never move windows to other spaces
     public var focusFirst = false // true: the window in use takes the first place of the grid
+    public var jump = Shortcut.jump // opens the bar to go to a space or a window
     public var idleSeconds = 1.0 // hands off before moving a window to another space
     public var usual = SizeSpec.usual
     public var apps: [String: SizeSpec] = [

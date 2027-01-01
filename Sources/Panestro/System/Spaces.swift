@@ -72,10 +72,11 @@ enum Spaces {
         return (list as? [NSNumber])?.map(\.uint64Value) ?? []
     }
 
-    static func windows(in space: UInt64) -> [CGWindowID] {
+    /// `onlyShown`: without the minimized and hidden ones, and those that an app closed but keeps.
+    static func windows(in space: UInt64, onlyShown: Bool = false) -> [CGWindowID] {
         guard let api else { return [] }
         var set: UInt64 = 0, clear: UInt64 = 0
-        let list = api.windows(api.connection, 0, [NSNumber(value: space)] as CFArray, 7, &set, &clear)
+        let list = api.windows(api.connection, 0, [NSNumber(value: space)] as CFArray, onlyShown ? 2 : 7, &set, &clear)
         return (list?.takeRetainedValue() as? [NSNumber])?.map(\.uint32Value) ?? []
     }
 

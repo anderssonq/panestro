@@ -10,12 +10,15 @@ final class SettingsPanel: NSObject {
     private var window: NSPanel?
     private var web: WKWebView?
     private var unzoomed: CGRect? // frame before the zoom, to go back to it
+    private let recorder = ShortcutRecorder()
     private var picked: Set<String> = [] // apps added by hand with "Choose another app"
 
     init(_ controller: GridController, _ settings: Settings) {
         self.controller = controller
         self.settings = settings
     }
+
+    var onShortcut: (Shortcut) -> Void = { _ in }
 
     /// In use: open and not in the Dock.
     var isOpen: Bool { window.map { !$0.isMiniaturized } ?? false }
@@ -78,7 +81,7 @@ final class SettingsPanel: NSObject {
             "now": [
                 "gap": config.gap, "maxWindows": config.maxWindows, "maxColumns": config.maxColumns,
                 "mainRatio": config.mainRatio, "overflow": config.overflow,
-                "focusFirst": config.focusFirst, "ignore": config.ignore,
+                "focusFirst": config.focusFirst, "ignore": config.ignore, "jump": config.jump.text,
                 "animation": [
                     "style": config.animation.style.rawValue, "duration": config.animation.duration,
                     "halo": config.animation.halo,
@@ -110,7 +113,22 @@ final class SettingsPanel: NSObject {
     private func use(_ new: Settings?) {
         settings = new ?? Settings(nil)
         SettingsStore.save(new)
-        controller.use(settings.resolve())
+        let config = settings.resolve()
+        controller.use(config)
+        onShortcut(config.jump)
+    }
+
+    /// The page shows the answer, and saves the keys as any other change.
+    private func record() {
+        // Without the keyboard no key would arrive, and nothing would end it.
+        guard window?.isKeyWindow == true else { return send("recorded", [String: Any]()) }
+        recorder.start { [weak self] result in
+            switch result {
+            case .keys(let keys): self?.send("recorded", ["saved": keys.json, "text": keys.text])
+            case .refused(let why): self?.send("recorded", ["why": why])
+            case .cancelled: self?.send("recorded", [String: Any]())
+            }
+        }
     }
 
     private func pickApp() {
@@ -142,9 +160,12 @@ final class SettingsPanel: NSObject {
         case "ready": sendAll()
         case "change": use(Settings(body["settings"]))
         case "reset":
+            recorder.cancel()
             use(nil)
             sendAll()
         case "pick": Task { pickApp() } // not inside the callback of the page: the dialog would stop it
+        case "record": record()
+        case "stopRecord": recorder.stop()
         case "close": window?.close()
         case "minimize": window?.miniaturize(nil)
         case "zoom": zoom()
@@ -154,7 +175,10 @@ final class SettingsPanel: NSObject {
 }
 
 extension SettingsPanel: NSWindowDelegate {
+    func windowDidResignKey(_ notification: Notification) { recorder.cancel() }
+
     func windowWillClose(_ notification: Notification) {
+        recorder.cancel()
         window = nil
         web = nil
     }

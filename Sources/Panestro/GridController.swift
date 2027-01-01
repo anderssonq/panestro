@@ -125,6 +125,52 @@ final class GridController {
         return true
     }
 
+    /// Lets go of a window on its way to another space: the user takes over. Returns false when nothing moved.
+    @discardableResult
+    func stopMove() -> Bool {
+        guard move != nil else { return false }
+        cancelMove()
+        return true
+    }
+
+    /// Shows `space` on `screen` and gives the focus to `window`. The grid waits meanwhile, as in a move.
+    func jump(to space: UInt64, on screen: NSScreen, window: (id: CGWindowID, pid: pid_t)?) {
+        stopMove()
+        startMove { [self] in
+            for _ in 0..<2 where !isShown(space) { // a press can get lost
+                try await mover.show(space, on: screen, quickly: true)
+            }
+            if !isShown(space) {
+                Overlay.say("Panestro could not get there")
+            } else if let window {
+                try await focus(window.id, of: window.pid, in: space)
+            }
+        }
+    }
+
+    private func focus(_ id: CGWindowID, of pid: pid_t, in space: UInt64) async throws {
+        for _ in 0..<10 { // an app lists its window some time after the space is there
+            guard case .windows(let windows) = AXWindow.all(of: pid) else { break } // it refuses, or it hangs
+            if let window = windows.first(where: { $0.id == id }) { return window.focus() }
+            try await pause(0.1)
+        }
+        // Out of reach, see managedWindows. If it closed meanwhile, its app could take the user to another space.
+        if Spaces.containing(window: id).contains(space) { NSRunningApplication(processIdentifier: pid)?.activate() }
+    }
+
+    /// The grid does nothing until `work` ends.
+    private func startMove(_ work: @escaping () async throws -> Void) {
+        let task = Task {
+            do {
+                try await work()
+                try Task.checkCancellation()
+                move = nil
+                watch.forget()
+            } catch {} // cancelled: whoever did it already cleaned up
+        }
+        move = (task, now)
+    }
+
     func use(_ config: Config) {
         self.config = config
         placed = [:]
@@ -222,7 +268,7 @@ final class GridController {
         return places.max { shown($0) < shown($1) }.flatMap { shown($0) > 0 ? $0 : nil }
     }
 
-    /// With the settings open no window leaves: the user is trying things.
+    /// With the settings or the jump bar open no window leaves: the user is busy there.
     private func userIsIdle() -> Bool {
         !isPanelOpen() && SpaceMover.handsOff(config.idleSeconds)
     }
@@ -307,7 +353,6 @@ final class GridController {
                 apps[entry.pid] = (bundle, windows, app.activationPolicy == .regular)
             }
             guard let app = apps[entry.pid] else { continue }
-            let isLarge = entry.alpha > 0 && entry.frame.width >= 200 && entry.frame.height >= 200
             if let window = app.windows?.first(where: { $0.id == entry.id }) {
                 unreachable.remove(entry.id)
                 looks[entry.id] = nil
@@ -315,7 +360,7 @@ final class GridController {
                 here[entry.id] = window
                 arrived.append(entry)
                 known[entry.id] = makeKnown(app.bundle, place.screen.workArea)
-            } else if app.isRegular, isLarge {
+            } else if app.isRegular, entry.isLarge {
                 if app.windows == nil {
                     unreachable.insert(entry.id)
                     obstacles.append(entry.frame)
@@ -536,15 +581,7 @@ final class GridController {
     private func moveOut(_ window: AXWindow, from place: Place) {
         placed[place.space] = nil
         checks[place.space]?.cancel()
-        let task = Task {
-            do {
-                try await carry(window, from: place)
-                try Task.checkCancellation()
-                move = nil
-                watch.forget()
-            } catch {} // cancelled: whoever did it already cleaned up
-        }
-        move = (task, now)
+        startMove { [self] in try await carry(window, from: place) }
     }
 
     /// Moves one window to another space. Stays with it if the user was using it; otherwise comes back.

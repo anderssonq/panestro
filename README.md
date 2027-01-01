@@ -47,6 +47,7 @@ On a vertical screen the same rules give rows where a wide one gets columns.
 
 | Key | Action |
 |---|---|
+| `⌥⌘P` | Go to a space or a window by its name. You can choose other keys in the settings |
 | `⌃⌥⌘P` | Pause, and go on |
 | `⌃⌥⌘G` | Arrange now |
 | `⌃⌥⌘S` | Open the settings |
@@ -54,6 +55,9 @@ On a vertical screen the same rules give rows where a wide one gets columns.
 
 The same actions are in the menu bar. The icon is a window with a grid, and it gets a pause badge when it is paused.
 
+- **Go anywhere by its name.** `⌥⌘P` lists the spaces of the screen in use. Type `5` for Desktop 5, `chrome` for the windows of Chrome, or
+  `5 chrome` for both, then press Enter. Minimized and hidden windows are not there. While Panestro is open, other apps do not get
+  `⌥⌘P` (in Finder it shows the path bar); you can choose other keys.
 - **Every window keeps its place.** Go to another space and come back: nothing has moved.
 - **Your sizes stay.** Resize a window by hand and it keeps that size until the windows of that space change.
 - **It waits for you.** A window goes to another space only when you have not touched the keyboard or the mouse for one second.
@@ -83,6 +87,7 @@ Open the settings with `⌃⌥⌘S`, or from the menu bar. Changes apply at once
 | **Priority**, for each app | *High* gets a full-height column of its own, for as many windows as fit. *Low* is the first to leave when there is no room |
 | **Size**, for each app | *Compact*, *Medium* or *Wide* |
 | **Ignore**, for each app | Its windows are never moved or resized |
+| **Shortcut** | The keys that open the bar to go to a space or a window. Click the button and press them |
 | **Motion** | *None*, *Smooth*, *Spring* or *Wave*, the duration, and the glow. With Reduce Motion on in macOS, windows do not slide |
 
 The defaults are in [`Defaults.swift`](Sources/PanestroCore/Defaults.swift), and what you change in the settings wins over them.
@@ -143,7 +148,7 @@ need `Resources/panel.html` beside them.
 - **It opens Mission Control** for a moment when it needs a new space.
 - **It reads names, sizes and positions of windows**, never what is inside them.
 - **It sends nothing.** There is no network code, and it does not update itself. The two links in About open in your browser.
-- **It uses private functions of macOS** to know which space each window is in. Apple does not document them.
+- **It uses private functions of macOS** to know which space each window is in, and the titles of those in other spaces. Apple does not document them.
 - **It stores your settings** in the preferences of `com.andersoftware.panestro`. The order of the windows and the learned sizes stay in
   memory, until you quit.
 
@@ -162,11 +167,12 @@ need `Resources/panel.html` beside them.
 
 | Path | What |
 |---|---|
-| `Sources/PanestroCore/` | The math of the grid and the animation, the defaults and the settings. No windows here, so tests cover it |
+| `Sources/PanestroCore/` | The math of the grid and the animation, the search of the jump bar, the defaults and the settings. No windows here, so tests cover it |
 | `Sources/Panestro/GridController.swift` | The conductor: watches and decides |
 | `Sources/Panestro/SpaceMover.swift` | Carries windows between spaces, and creates spaces |
 | `Sources/Panestro/Animator.swift`, `Overlay.swift` | Slide the windows; draw the glow and the messages |
-| `Sources/Panestro/SettingsPanel.swift`, `Resources/panel.html` | The settings window |
+| `Sources/Panestro/SettingsPanel.swift`, `ShortcutRecorder.swift`, `Resources/panel.html` | The settings window; the keys that you choose |
+| `Sources/Panestro/JumpPanel.swift`, `JumpList.swift` | The bar to go to a space or a window; what it lists |
 | `Sources/Panestro/AboutPanel.swift`, `Palette.swift` | The About window; the colors of the logo |
 | `Sources/Panestro/System/` | What it asks macOS: windows, Accessibility and spaces |
 | `Tests/` | The tests. 900 grids must match the answers of the Lua version |
@@ -174,7 +180,7 @@ need `Resources/panel.html` beside them.
 | `icons/`, `docs/` | The logo and the menu bar icon; the architecture, the pictures of this page and what draws them |
 
 ```sh
-swift test                # the math and the settings
+swift test                # the math, the search and the settings
 scripts/build-app.sh      # builds and signs build/Panestro.app
 scripts/package.sh        # makes the zip of a release
 scripts/make-icon.sh      # makes the app icon from icons/logo.svg (needs librsvg)

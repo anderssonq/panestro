@@ -9,11 +9,11 @@ Each layer uses the ones below it. The exception is `Overlay`: the conductor cal
 
 | Layer | Files | What it does |
 |---|---|---|
-| Interface | `AppDelegate`, `Hotkeys`, `SettingsPanel` + `Resources/panel.html`, `SettingsStore`, `AboutPanel`, `Overlay`, `AppInfo`, `Palette` | Menu, shortcuts, settings, glow and messages |
+| Interface | `AppDelegate`, `Hotkeys`, `ShortcutRecorder`, `SettingsPanel` + `Resources/panel.html`, `SettingsStore`, `AboutPanel`, `JumpPanel`, `JumpList`, `Overlay`, `AppInfo`, `Palette` | Menu, shortcuts, settings, the jump bar, glow and messages |
 | Conductor | `GridController` | Watches, decides which windows enter the grid and which one has to leave |
 | Hands | `Animator`, `SpaceMover` | Slide the windows; carry one to another space |
 | System | `System/WindowList`, `System/AXWindow`, `System/Spaces` | What it asks macOS: Quartz, Accessibility and SkyLight |
-| Core | `PanestroCore`: `Layout`, `Slots`, `Motion`, `ChangeWatch`, `Retry`, `Pause`, `Defaults`, `Settings` | Decisions with no windows and no AppKit, so tests cover them |
+| Core | `PanestroCore`: `Layout`, `Slots`, `Motion`, `ChangeWatch`, `Retry`, `Pause`, `JumpSearch`, `Shortcut`, `Defaults`, `Settings` | Decisions with no windows and no AppKit, so tests cover them |
 
 ## From a change to a grid
 
@@ -47,12 +47,22 @@ Mission Control that adds one. If you were using that window, the screen stays w
 
 Every wait can be cancelled, and pause, quit and signals always let go of the mouse button.
 
+## Go to a space or a window
+
+`⌥⌘P`, or the keys chosen in the settings, opens `JumpPanel`, which takes the keyboard without making Panestro the app in front. `JumpList` reads the spaces of the screen and
+their shown windows, and `JumpSearch` finds and sorts them. The titles come a moment later, each app in its own thread.
+
+`GridController.jump` runs as a move, so the grid waits. It always presses `⌃→` or `⌃←` first, several times in a row, and gives the focus
+to the window once its space is there: to focus a window of another space directly does not always change the space. While the
+bar is open no window leaves for another space, and opening it stops one that is on its way, and then the bar waits until the spaces are still for one second.
+
 ## Private functions
 
 | Function | For |
 |---|---|
 | `SLSMainConnectionID`, `SLSCopyManagedDisplaySpaces`, `SLSCopySpacesForWindows`, `SLSCopyWindowsWithOptionsAndTags` | The spaces, and the windows of each one |
 | `_AXUIElementGetWindow` | The id of an Accessibility window |
+| `_AXUIElementCreateWithRemoteToken` | The titles of the windows in spaces that are not visible. Without it the jump bar shows the name of the app |
 | `CoreDockSendNotification` | Open and close Mission Control |
 
 `System/Spaces.swift` loads the SkyLight ones at the start. If one is missing, Panestro says so and does nothing.

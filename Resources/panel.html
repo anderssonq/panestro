@@ -20,6 +20,7 @@ header img:not([src]) { visibility:hidden; }
 .lights button { width:14px; height:14px; padding:0; border:0; border-radius:50%; background:var(--c); color:rgb(0 0 0 / .65); display:grid; place-items:center; }
 .lights svg { width:8px; height:8px; stroke:currentColor; stroke-width:1.6; fill:none; opacity:0; }
 .lights:hover svg, .lights button:focus-visible svg { opacity:1; }
+[hidden] { display:none; }
 main { flex:1; background:var(--bg); overflow-y:auto; align-content:start; padding:20px 24px 28px; display:grid; gap:24px; }
 /* Each title has a spike of the mohawk. */
 h2 { font-size:15px; font-weight:800; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
@@ -87,6 +88,10 @@ footer { display:flex; justify-content:space-between; align-items:center; gap:16
   <section>
     <h2>Motion</h2>
     <div class="card" id="motion"></div>
+  </section>
+  <section id="keys" hidden>
+    <h2>Shortcut</h2>
+    <div class="card" id="shortcut"></div>
   </section>
   <footer><p>Changes apply and save automatically.</p><button class="plain" id="reset">Reset all</button></footer>
 </main>
@@ -178,6 +183,29 @@ function drawMotion() {
     slider("Duration", "", Math.round(now.animation.duration * 1000), 100, 1000, 50, v => v + " ms", v => saved.animation.duration = v / 1000),
     check("Glow", "Around a new window, and on the edge of the screen when one moves to another space", now.animation.halo, v => saved.animation.halo = v));
 }
+// The app listens to the keys: a page does not see them all. Then it calls recorded().
+let recording = false;
+function drawShortcut(why) {
+  $("keys").hidden = !("jump" in now); // the Lua version does not have it
+  const button = el("button", { type: "button", className: "plain", id: "record", textContent: recording ? "Press the keys…" : now.jump });
+  button.setAttribute("aria-label", recording ? "Press the new keys, or Escape to cancel" : "Change the shortcut " + now.jump);
+  button.onclick = () => { recording = !recording; drawShortcut(); $("record").focus(); post({ action: recording ? "record" : "stopRecord" }); };
+  const line = row("Go to a space or a window", why || (recording ? "Escape cancels" : "Other apps do not get these keys while Panestro is open"), button);
+  line.querySelector("small").setAttribute("role", "status");
+  $("shortcut").replaceChildren(line);
+}
+function recorded(answer) {
+  if (!answer.why) recording = false;
+  if (answer.saved) { saved.jump = answer.saved; now.jump = answer.text; changed(); }
+  const away = document.activeElement !== document.body && document.activeElement.id !== "record";
+  drawShortcut(answer.why);
+  if (!away) $("record").focus();
+}
+// Someone who goes to another control does not want to record any more.
+addEventListener("pointerdown", e => {
+  if (!recording || e.target.id === "record") return;
+  recording = false; drawShortcut(); post({ action: "stopRecord" });
+});
 function appRow(app) {
   const own = () => saved.apps[app.id] ??= {};
   const ignored = saved.apps[app.id]?.ignore ?? !!now.ignore[app.id];
@@ -208,7 +236,7 @@ function load(state) {
   for (const id in saved.apps) saved.apps[id] = map(saved.apps[id]);
   apps = state.apps; previews = state.previews;
   if (state.logo) $("logo").src = state.logo;
-  drawScreens(); drawGrid(); drawMotion(); drawApps();
+  drawScreens(); drawGrid(); drawMotion(); drawShortcut(); drawApps();
 }
 function preview(list) {
   const same = list.length === previews.length && list.every((s, i) => s.id === previews[i].id);

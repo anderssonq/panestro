@@ -13,6 +13,7 @@ final class SpaceMover {
     enum Result { case moved, failed, user }
 
     private static let step = 0.9 // seconds for the space animation
+    private static let quickStep = 0.08 // macOS counts the presses, so with empty hands nobody has to wait
     private var holding = false // the left button is down because of a carry
     private var openedMissionControl = false
 
@@ -50,13 +51,13 @@ final class SpaceMover {
         return Spaces.containing(window: window.id).contains(target) ? .moved : .failed
     }
 
-    /// Shows `target` on `screen`, then puts the pointer back.
-    func show(_ target: UInt64, on screen: NSScreen) async throws {
+    /// Shows `target` on `screen`, then puts the pointer back. `quickly`: without a stop in each space.
+    func show(_ target: UInt64, on screen: NSScreen, quickly: Bool = false) async throws {
         try Task.checkCancellation()
         let pointer = Self.pointer, area = screen.fullArea
         Self.movePointer(to: CGPoint(x: area.midX, y: area.midY))
         defer { Self.movePointer(to: pointer) }
-        try await walk(screen, to: target)
+        try await walk(screen, to: target, step: quickly ? Self.quickStep : Self.step)
     }
 
     /// Adds a space at the end of `screen`; nil when it was not created.
@@ -100,17 +101,17 @@ final class SpaceMover {
     }
 
     /// Presses ctrl+arrow until `screen` shows `target`. The pointer must be on that screen.
-    private func walk(_ screen: NSScreen, to target: UInt64) async throws {
+    private func walk(_ screen: NSScreen, to target: UInt64, step: Double = step) async throws {
         guard let display = Spaces.display(screen.uuid),
               let from = display.all.firstIndex(where: { $0.id == display.active }),
               let to = display.all.firstIndex(where: { $0.id == target })
         else { return }
         for _ in 0..<abs(to - from) {
             Self.pressArrow(right: to > from)
-            try await pause(Self.step)
+            try await pause(step)
         }
         // macOS can take longer than the animation to report the new space, and callers ask for it at once.
-        for _ in 0..<20 where Spaces.display(screen.uuid)?.active != target { try await pause(0.05) }
+        for _ in 0..<40 where Spaces.display(screen.uuid)?.active != target { try await pause(0.05) }
     }
 
     private func release(at point: CGPoint) {
