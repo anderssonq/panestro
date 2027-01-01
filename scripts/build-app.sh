@@ -22,7 +22,7 @@ app=build/Panestro.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Panestro" "$app/Contents/MacOS/"
-cp panel.html icons/auto.tiff icons/paused.tiff "$app/Contents/Resources/"
+cp Resources/panel.html icons/auto.tiff icons/paused.tiff "$app/Contents/Resources/"
 cp icons/logo.icns "$app/Contents/Resources/"
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

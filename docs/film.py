@@ -1,4 +1,4 @@
-"""Draws docs/film.mp4, docs/demo.gif and docs/grids.png. The grids come from layout.lua, through film.lua.
+"""Draws docs/film.mp4, docs/demo.gif and docs/grids.png. The grids come from legacy/hammerspoon/layout.lua, through film.lua.
 
 Run: python3 docs/film.py          (needs nvim, Pillow, ffmpeg and rsvg-convert)
      python3 docs/film.py 9.5 21   (only these seconds, as PNG files in the current folder)
@@ -44,7 +44,7 @@ MESS = {
 
 @cache
 def steps():
-    command = ["nvim", "-l", DOCS / "film.lua", DOCS.parent]
+    command = ["nvim", "-l", DOCS / "film.lua", DOCS.parent / "legacy/hammerspoon"]
     return json.loads(subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout)
 
 
