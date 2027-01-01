@@ -14,6 +14,7 @@ public struct Settings: Equatable, Sendable {
     var maxColumns: Int?
     var mainRatio: Double?
     var overflow: Bool?
+    var focusFirst: Bool?
     var style: MotionStyle?
     var duration: Double?
     var halo: Bool?
@@ -28,6 +29,7 @@ public struct Settings: Equatable, Sendable {
         maxColumns = Self.number(raw["maxColumns"], 1...6).map { Int($0.rounded()) }
         mainRatio = Self.number(raw["mainRatio"], 0.3...0.8)
         overflow = Self.boolean(raw["overflow"])
+        focusFirst = Self.boolean(raw["focusFirst"])
         style = (animation["style"] as? String).flatMap(MotionStyle.init)
         duration = Self.number(animation["duration"], 0.1...1)
         halo = Self.boolean(animation["halo"])
@@ -50,7 +52,7 @@ public struct Settings: Equatable, Sendable {
         let animation: [String: Any?] = ["style": style?.rawValue, "duration": duration, "halo": halo]
         let out: [String: Any?] = [
             "gap": gap, "maxWindows": maxWindows, "maxColumns": maxColumns, "mainRatio": mainRatio,
-            "overflow": overflow,
+            "overflow": overflow, "focusFirst": focusFirst,
             "animation": animation.compactMapValues { $0 },
             "screens": screens.mapValues(\.rawValue),
             "apps": apps.mapValues { app in
@@ -70,6 +72,7 @@ public struct Settings: Equatable, Sendable {
         out.maxColumns = maxColumns ?? base.maxColumns
         out.mainRatio = mainRatio ?? base.mainRatio
         out.overflow = overflow ?? base.overflow
+        out.focusFirst = focusFirst ?? base.focusFirst
         out.animation.style = style ?? base.animation.style
         out.animation.duration = duration ?? base.animation.duration
         out.animation.halo = halo ?? base.animation.halo

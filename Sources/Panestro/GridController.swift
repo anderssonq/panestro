@@ -56,7 +56,8 @@ final class GridController {
     private let mover = SpaceMover()
 
     private var waiting: Set<UInt64> = [] // spaces: a window has to move out, once the user is idle
-    private var order: [UInt64: [CGWindowID]] = [:] // space -> windows, in grid order
+    private var order: [UInt64: [CGWindowID]] = [:] // space -> windows at the last look, in grid order: what the panel draws
+    private var slots = Slots<UInt64, CGWindowID>() // the place of each window, also of those that are away for a moment
     private var known: [CGWindowID: Known] = [:] // also windows of spaces that are not visible
     private var learned: [String: CGSize] = [:] // bundle -> real minimum size that the app enforces
     private var floating: Set<CGWindowID> = [] // left alone by the user
@@ -66,6 +67,8 @@ final class GridController {
     private var areas: [UInt64: CGRect] = [:] // the part of the screen that the grid may use
     private var unreachable: Set<CGWindowID> = [] // its app refuses Accessibility
     private var looks: [CGWindowID: Int] = [:] // looks at a window that its app does not list
+    private var old: Set<CGWindowID> = [] // already there at the first look at their space: no glow
+    private var lastEntry: [CGWindowID: WindowList.Entry] = [:] // where each window of the grid was seen last
     private var fresh: [CGWindowID: Double] = [:] // time when it appeared: its glow is still to come
 
     private var timer: Timer?
@@ -108,6 +111,7 @@ final class GridController {
     func arrangeNow() {
         guard move == nil else { return }
         fails = [:]
+        slots.show(only: [])
         arrangeAll(force: true)
     }
 
@@ -115,6 +119,7 @@ final class GridController {
     func toggleFloat() -> Bool? {
         guard let id = AXWindow.focused()?.id else { return nil }
         watch.forget()
+        placed = [:]
         if floating.remove(id) != nil { return false }
         floating.insert(id)
         return true
@@ -126,6 +131,7 @@ final class GridController {
         fails = [:]
         waiting = []
         watch.forget() // the next tick makes the grids again
+        slots.show(only: [])
         known = known.mapValues { makeKnown($0.bundle, $0.area) }
         for (space, ids) in order { order[space] = sorted(ids.filter { known[$0] != nil }) }
         onRefresh()
@@ -164,14 +170,16 @@ final class GridController {
         if !waiting.isEmpty, places.contains(where: { waiting.contains($0.space) }), userIsIdle() {
             return arrangeAll(force: false)
         }
-        switch watch.look(signature(places, WindowList.onScreen()), now: now) {
+        let windows = WindowList.onScreen()
+        for window in windows where lastEntry[window.id] != nil { lastEntry[window.id] = window }
+        switch watch.look(signature(places, windows), now: now) {
         case .same:
             guard retries.values.contains(where: { $0.isDue(now) }) else { return }
         case .wait: return confirmSoon()
         case .changed: break
         }
-        prune()
         arrangeAll(force: false)
+        prune() // after the grids: a closed tab leaves its place to the next one
         onRefresh()
     }
 
@@ -222,7 +230,7 @@ final class GridController {
     /// Forgets closed windows.
     private func prune() {
         let ids = Set(known.keys).union(floating).union(fails.keys).union(unreachable).union(fresh.keys)
-            .union(looks.keys)
+            .union(looks.keys).union(old)
         for id in ids where Spaces.containing(window: id).isEmpty {
             known[id] = nil
             floating.remove(id)
@@ -230,6 +238,9 @@ final class GridController {
             unreachable.remove(id)
             fresh[id] = nil
             looks[id] = nil
+            slots.remove(id)
+            old.remove(id)
+            lastEntry[id] = nil
         }
         waiting.formIntersection(Spaces.displays().flatMap(\.all).map(\.id))
         animator.prune()
@@ -247,12 +258,18 @@ final class GridController {
         )
     }
 
-    /// High priority first; the same priority keeps its order.
     private func sorted(_ ids: [CGWindowID]) -> [CGWindowID] {
-        ids.enumerated().sorted {
-            let a = known[$0.element]?.rank ?? 0, b = known[$1.element]?.rank ?? 0
-            return a != b ? a > b : $0.offset < $1.offset
-        }.map(\.element)
+        byRank(ids, rank)
+    }
+
+    private func rank(_ id: CGWindowID) -> Int { known[id]?.rank ?? 0 }
+
+    /// The window that goes first, when the user asked for that.
+    private func windowInUse() -> CGWindowID? {
+        guard config.focusFirst, let app = NSWorkspace.shared.frontmostApplication,
+              retries[app.processIdentifier] == nil // it hangs: do not wait for it again
+        else { return nil }
+        return AXWindow.focused()?.id
     }
 
     private func isManaged(_ window: AXWindow, in space: UInt64) -> Bool {
@@ -261,8 +278,7 @@ final class GridController {
             && window.isResizable
     }
 
-    /// Managed windows of the space that `place` shows: high priority first, then known ones in their order,
-    /// then new ones. The last ones are the first to leave when there is no room.
+    /// Managed windows of the space that `place` shows, in the order of `slots`. The last ones are the first to leave when there is no room.
     ///
     /// Some apps refuse Accessibility (seen: Claude), so nothing can move their windows. The grid leaves
     /// their place free instead of covering them.
@@ -272,7 +288,7 @@ final class GridController {
     private func managedWindows(on place: Place, in places: [Place]) -> [AXWindow]? {
         let entries = WindowList.onScreen()
         var apps: [pid_t: (bundle: String, windows: [AXWindow]?, isRegular: Bool)] = [:]
-        var here: [CGWindowID: AXWindow] = [:], arrived: [CGWindowID] = [], obstacles: [CGRect] = []
+        var here: [CGWindowID: AXWindow] = [:], arrived: [WindowList.Entry] = [], obstacles: [CGRect] = []
         for entry in entries {
             guard self.place(of: entry.frame, in: places)?.uuid == place.uuid else {
                 if unreachable.contains(entry.id) { obstacles.append(entry.frame) } // part of it can be here
@@ -284,7 +300,7 @@ final class GridController {
                 // The process too: out of the .app there is no bundle id.
                 if config.ignores(bundle) || entry.pid == getpid() { continue }
                 let isOurs = entries.contains {
-                    $0.pid == entry.pid && known[$0.id] != nil && !floating.contains($0.id)
+                    $0.pid == entry.pid && isInGrid($0.id)
                 }
                 let windows = ask(entry.pid, isOurs: isOurs)
                 if windows == nil, let retry = retries[entry.pid], !retry.hasGivenUp { return nil }
@@ -297,7 +313,7 @@ final class GridController {
                 looks[entry.id] = nil
                 guard isManaged(window, in: place.space) else { continue }
                 here[entry.id] = window
-                arrived.append(entry.id)
+                arrived.append(entry)
                 known[entry.id] = makeKnown(app.bundle, place.screen.workArea)
             } else if app.isRegular, isLarge {
                 if app.windows == nil {
@@ -311,14 +327,32 @@ final class GridController {
             }
         }
         areas[place.space] = Layout.freeArea(place.screen.workArea, obstacles, minShare: 0.25)
-        let before = (order[place.space] ?? []).filter { here[$0] != nil }
-        let new = arrived.filter { !before.contains($0) }
-        if order[place.space] != nil { // the first look at a space is not news
-            for id in new { fresh[id] = now }
+        if slots[place.space] == nil { old.formUnion(Spaces.windows(in: place.space)) }
+        let now = self.now, entry = Dictionary(uniqueKeysWithValues: arrived.map { ($0.id, $0) })
+        slots.replaceTabs(in: place.space, arrived.map(\.id)) { old, new in
+            guard let last = lastEntry[old], let new = entry[new] else { return false }
+            return last.pid == new.pid && Motion.near(last.frame, new.frame, 2)
         }
-        let ids = sorted(before + new)
+        let before = slots[place.space] ?? []
+        for entry in arrived {
+            if !before.contains(entry.id), !old.contains(entry.id) { fresh[entry.id] = now }
+            lastEntry[entry.id] = entry
+        }
+        let visible = before.isEmpty ? inReadingOrder(arrived, on: place) : arrived.map(\.id)
+        let ids = slots.look(at: place.space, visible, first: windowInUse, rank: rank) {
+            Spaces.containing(window: $0) == [place.space]
+        }
         order[place.space] = ids
         return ids.compactMap { here[$0] }
+    }
+
+    /// Nobody knows the order of these windows yet, and the list has the one in use first: the order that they
+    /// already have on the screen moves them less.
+    private func inReadingOrder(_ entries: [WindowList.Entry], on place: Place) -> [CGWindowID] {
+        let ids = entries.map(\.id)
+        return Reading.order(of: entries.map(\.frame), rank: { rank(ids[$0]) }) { order in
+            rects(place, order.compactMap { known[ids[$0]]?.spec })
+        }.map { ids[$0] }
     }
 
     /// The windows of an app; nil when it refuses or does not answer. `isOurs`: it has windows in the grid, so
@@ -341,6 +375,7 @@ final class GridController {
 
     private func arrangeAll(force: Bool) {
         let places = self.places()
+        slots.show(only: Set(places.map(\.space)))
         let started = now
         for place in places where move == nil && place.isUser {
             arrange(place, in: places, force: force)
@@ -353,6 +388,14 @@ final class GridController {
         let space = place.space
         let grid = Grid(area: area(of: space, on: place.screen), windows: windows.map(\.id))
         let canMove = !isPaused && userIsIdle()
+        if windows.isEmpty {
+            // Away for a moment, as while the space changes, the last grid still counts.
+            if (slots[space] ?? []).isEmpty {
+                placed[space] = nil
+                waiting.remove(space)
+            }
+            return
+        }
         guard force || (waiting.contains(space) && canMove) || placed[space] != grid else { return }
         waiting.remove(space)
         let extra = firstOverflow(place, windows)
@@ -360,7 +403,7 @@ final class GridController {
         placed[space] = grid
         // Everything is visible meanwhile, only smaller. The window moves when the user is idle.
         if extra != nil { waiting.insert(space) }
-        if !windows.isEmpty { show(windows, on: place) }
+        show(windows, on: place)
     }
 
     /// Rectangles for `specs`. When minimums do not fit (nowhere to overflow), shrinks them until they do:
@@ -445,7 +488,7 @@ final class GridController {
             }
         }
         guard !grew.isEmpty else { return }
-        for (space, ids) in order where ids.contains(where: { known[$0].map { grew.contains($0.bundle) } ?? false }) {
+        for (space, grid) in placed where grid.windows.contains(where: { known[$0].map { grew.contains($0.bundle) } ?? false }) {
             placed[space] = nil
         }
         watch.forget()
@@ -470,15 +513,20 @@ final class GridController {
     /// First other space of the screen with room for the window `new`: one already seen, or an empty one.
     private func spaceWithRoom(_ place: Place, for new: CGWindowID, in spaces: [Spaces.Space]) -> UInt64? {
         for space in spaces where space.id != place.space && space.isUser {
-            guard let ids = order[space.id] else {
+            guard let ids = slots[space.id] else {
                 if isEmpty(space.id) { return space.id }
                 continue
             }
-            let there = ids.filter { known[$0] != nil && Spaces.containing(window: $0).contains(space.id) }
+            let there = ids.filter { isInGrid($0) && Spaces.containing(window: $0).contains(space.id) }
             let specs = sorted(there + [new]).compactMap { known[$0]?.spec } // the order that the grid will have
             if overflow(of: specs, in: space.id, on: place).isEmpty { return space.id }
         }
         return nil
+    }
+
+    /// Also true for a window that is away for a moment: its place waits for it.
+    private func isInGrid(_ id: CGWindowID) -> Bool {
+        known[id].map { !config.ignores($0.bundle) && !floating.contains(id) } ?? false
     }
 
     private func isEmpty(_ space: UInt64) -> Bool {
@@ -523,7 +571,7 @@ final class GridController {
                 return fail("the screen already has \(config.maxSpaces) spaces", count: Self.maxFails)
             }
             target = try await mover.addSpace(on: screen)
-            if let target { order[target] = [] }
+            if let target { slots.add(target) }
             spaces = self.spaces(of: place)
         }
         guard let target else { return fail("the new space was not created") }
@@ -538,6 +586,7 @@ final class GridController {
         case .moved:
             order[place.space]?.removeAll { $0 == id }
             order[target, default: []].append(id)
+            slots.move(id, to: target)
             placed[target] = nil
             fails[id] = nil
             fresh[id] = nil

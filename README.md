@@ -54,6 +54,7 @@ On a vertical screen the same rules give rows where a wide one gets columns.
 
 The same actions are in the menu bar. The icon is a window with a grid, and it gets a pause badge when it is paused.
 
+- **Every window keeps its place.** Go to another space and come back: nothing has moved.
 - **Your sizes stay.** Resize a window by hand and it keeps that size until the windows of that space change.
 - **It waits for you.** A window goes to another space only when you have not touched the keyboard or the mouse for one second.
 - **It follows you.** If the window that moves is the one in use, the screen goes with it. If not, you stay where you were.
@@ -78,6 +79,7 @@ Open the settings with `⌃⌥⌘S`, or from the menu bar. Changes apply at once
 | Setting | What it does |
 |---|---|
 | **Layout**, for each display | *Automatic* finds the best rows. *Columns* uses columns up to your maximum. *Main* gives most of the screen to one window |
+| **Focused window first** | Off: every window keeps its place. On: the window in use takes the first place when you come back to a space, or when a window opens or closes |
 | **Priority**, for each app | *High* gets a full-height column of its own, for as many windows as fit. *Low* is the first to leave when there is no room |
 | **Size**, for each app | *Compact*, *Medium* or *Wide* |
 | **Ignore**, for each app | Its windows are never moved or resized |

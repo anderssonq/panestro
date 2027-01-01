@@ -77,7 +77,8 @@ final class SettingsPanel: NSObject {
             "saved": settings.json,
             "now": [
                 "gap": config.gap, "maxWindows": config.maxWindows, "maxColumns": config.maxColumns,
-                "mainRatio": config.mainRatio, "overflow": config.overflow, "ignore": config.ignore,
+                "mainRatio": config.mainRatio, "overflow": config.overflow,
+                "focusFirst": config.focusFirst, "ignore": config.ignore,
                 "animation": [
                     "style": config.animation.style.rawValue, "duration": config.animation.duration,
                     "halo": config.animation.halo,

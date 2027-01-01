@@ -60,6 +60,7 @@ public struct Config: Equatable, Sendable {
     public var maxWindows = 6 // per space
     public var maxSpaces = 10 // per screen; no new space is created above this
     public var overflow = true // false: never move windows to other spaces
+    public var focusFirst = false // true: the window in use takes the first place of the grid
     public var idleSeconds = 1.0 // hands off before moving a window to another space
     public var usual = SizeSpec.usual
     public var apps: [String: SizeSpec] = [
