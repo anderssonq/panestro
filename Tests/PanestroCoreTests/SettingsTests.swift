@@ -40,6 +40,14 @@ struct SettingsTests {
         #expect(Settings(settings.json) == settings, "nothing is lost on disk")
     }
 
+    @Test func focusedWindowFirstIsOffUntilAsked() {
+        #expect(!base.focusFirst)
+        let settings = Settings(["focusFirst": true])
+        #expect(settings.resolve().focusFirst)
+        #expect(Settings(settings.json) == settings, "nothing is lost on disk")
+        #expect(Settings(["focusFirst": 1]).focusFirst == nil, "a number is not a boolean")
+    }
+
     @Test func badInputIsDroppedOrLimited() {
         let bad = Settings([
             "gap": 9999, "maxWindows": 0, "maxColumns": "3", "mainRatio": Double.nan, "overflow": 1,

@@ -167,7 +167,8 @@ function drawGrid() {
     slider("Main window size", "For the Main layout", Math.round(now.mainRatio * 100), 30, 80, 5, v => v + " %", v => saved.mainRatio = v / 100),
     slider("Windows per space", "", now.maxWindows, 1, 12, 1, v => v, v => saved.maxWindows = v),
     slider("Gap", "", now.gap, 0, 40, 2, v => v + " px", v => saved.gap = v),
-    check("Move windows that do not fit to another space", "Waits until this panel is closed and your hands are off", now.overflow, v => saved.overflow = v));
+    check("Move windows that do not fit to another space", "Waits until this panel is closed and your hands are off", now.overflow, v => saved.overflow = v),
+    ..."focusFirst" in now ? [check("Focused window first", "When you come back to a space, or a window opens or closes, the window in use takes the first place", now.focusFirst, v => saved.focusFirst = v)] : []); // the Lua version does not have it
 }
 function drawMotion() {
   $("motion").replaceChildren(
