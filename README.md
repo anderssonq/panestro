@@ -17,7 +17,7 @@
   <a href="docs/film.mp4"><img src="docs/demo.gif" width="960" alt="A terminal says: whoami, a lazy developer. Five windows open in a mess, Panestro starts, and they slide into a grid. A sixth window goes to the next space. The windows crash into one, which grows a mohawk and gets sleepy behind its glasses" /></a>
 </p>
 
-<p align="center"><sub>A drawing, not a recording, with invented windows. The grids are real: <code>docs/film.py</code> takes them from <code>layout.lua</code>.</sub></p>
+<p align="center"><sub>A drawing, not a recording, with invented windows. The grids are real: <code>docs/film.py</code> takes them from the code.</sub></p>
 
 Panestro arranges the windows of your Mac by itself. It looks at how many windows each screen shows, picks the rows and the columns,
 and gives each app a size that is easy to read. When a window does not fit, it goes to another space.
@@ -102,26 +102,37 @@ The limit of spaces for each screen (10) is also there. After an edit, build the
 
 ## Install
 
-There is no download yet: you build it. You need macOS 15 or later and Xcode with Swift 6.2 or later.
+You need macOS 15 or later.
+
+**Download** (Apple Silicon): get `Panestro-X.Y.Z.zip` from [Releases](https://github.com/anderssonq/panestro/releases/latest), open it
+and move Panestro to Applications. Apple has not checked this app, so macOS stops the first start: go to System Settings → Privacy &
+Security, and click **Open Anyway**.
+
+**Or build it**, with no warning and also for Intel. The Command Line Tools with Swift 6.2 or later are enough
+(`xcode-select --install`); you do not need Xcode.
 
 ```sh
 git clone https://github.com/anderssonq/panestro.git
 cd panestro
-scripts/build-app.sh      # makes build/Panestro.app
-open build/Panestro.app
+scripts/install.sh        # builds it, puts it in /Applications and opens it
 ```
 
 Then turn on Panestro in System Settings → Privacy & Security → Accessibility. Keep the shortcuts `⌃←` and `⌃→` of Mission Control
 on: it uses them to change space.
 
-The script signs with your "Apple Development" certificate. Without one it signs ad hoc, and macOS asks for the permission again after
-each build. It does not start at login; you can add it in System Settings → General → Login Items.
+- **Update:** download it again, or run `git pull` and `scripts/install.sh`. The download needs the permission again after each update:
+  remove Panestro from the list of Accessibility and add it. So does a build without an "Apple Development" certificate, but there the
+  script removes the old permission, and you only turn on the new one.
+- **Start at login:** it does not. You can add it in System Settings → General → Login Items.
+- **Uninstall:** quit it, move it to the Trash and remove it from the list of Accessibility. `defaults delete com.andersoftware.panestro`
+  deletes its settings.
 
 <details>
 <summary>If you used the Hammerspoon version</summary>
 
 Pause it or close Hammerspoon first: two of them would fight for the same windows. On its first start the app copies the settings that
-you had there, and does not change them. The Lua files are still in this repo.
+you had there, and does not change them. The Lua files are in [`legacy/hammerspoon/`](legacy/hammerspoon), only as history: nobody updates them, and its settings
+need `Resources/panel.html` beside them.
 
 </details>
 
@@ -147,22 +158,25 @@ you had there, and does not change them. The Lua files are still in this repo.
 
 ## Work on it
 
+[How Panestro works inside](docs/ARCHITECTURE.md) explains the layers, the order of the windows and the move between spaces.
+
 | Path | What |
 |---|---|
 | `Sources/PanestroCore/` | The math of the grid and the animation, the defaults and the settings. No windows here, so tests cover it |
 | `Sources/Panestro/GridController.swift` | The conductor: watches and decides |
 | `Sources/Panestro/SpaceMover.swift` | Carries windows between spaces, and creates spaces |
 | `Sources/Panestro/Animator.swift`, `Overlay.swift` | Slide the windows; draw the glow and the messages |
-| `Sources/Panestro/SettingsPanel.swift`, `panel.html` | The settings window |
+| `Sources/Panestro/SettingsPanel.swift`, `Resources/panel.html` | The settings window |
 | `Sources/Panestro/AboutPanel.swift`, `Palette.swift` | The About window; the colors of the logo |
 | `Sources/Panestro/System/` | What it asks macOS: windows, Accessibility and spaces |
 | `Tests/` | The tests. 900 grids must match the answers of the Lua version |
-| `*.lua` | The first version, for Hammerspoon |
-| `icons/`, `docs/` | The logo and the menu bar icon; the pictures of this page and what draws them |
+| `legacy/hammerspoon/` | The first version, in Lua. The tests and the pictures of this page still use its math |
+| `icons/`, `docs/` | The logo and the menu bar icon; the architecture, the pictures of this page and what draws them |
 
 ```sh
 swift test                # the math and the settings
-scripts/build-app.sh      # builds and signs the app
+scripts/build-app.sh      # builds and signs build/Panestro.app
+scripts/package.sh        # makes the zip of a release
 scripts/make-icon.sh      # makes the app icon from icons/logo.svg (needs librsvg)
 python3 docs/film.py      # makes the pictures of this page again (needs Neovim, Pillow, ffmpeg and librsvg)
 ```
